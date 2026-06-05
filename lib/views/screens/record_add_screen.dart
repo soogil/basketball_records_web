@@ -25,6 +25,8 @@ class RecordAddScreen extends HookConsumerWidget {
     final selectedTeam = useState<int>(0);
     final isExistRecord = useState<bool>(false);
     final selectedDate = useState<DateTime?>(null);
+    final playerSearchController = useTextEditingController();
+    final playerQuery = useState<String>('');
 
     void bindTeamInputListeners(int teamIdx) {
       final meta = teamMetas[teamIdx];
@@ -58,6 +60,15 @@ class RecordAddScreen extends HookConsumerWidget {
         }
       };
     }, []);
+
+    useEffect(() {
+      void listener() {
+        playerQuery.value = playerSearchController.text.trim().toLowerCase();
+      }
+
+      playerSearchController.addListener(listener);
+      return () => playerSearchController.removeListener(listener);
+    }, [playerSearchController]);
 
     String formattedDate(DateTime? date) => date == null
         ? ''
@@ -112,14 +123,12 @@ class RecordAddScreen extends HookConsumerWidget {
 
     void removePlayerFromTeam(PlayerGameInput playerInput, int teamIdx) {
       final newTeams = List<List<PlayerGameInput>>.from(teams.value);
-      newTeams[teamIdx] =
-          List<PlayerGameInput>.from(newTeams[teamIdx])..remove(playerInput);
+      newTeams[teamIdx] = List<PlayerGameInput>.from(newTeams[teamIdx])
+        ..remove(playerInput);
       teams.value = newTeams;
 
-      availablePlayers.value = [
-        ...availablePlayers.value,
-        playerInput.player
-      ]..sort((a, b) => a.name.compareTo(b.name));
+      availablePlayers.value = [...availablePlayers.value, playerInput.player]
+        ..sort((a, b) => a.name.compareTo(b.name));
     }
 
     Future<void> showDialogMessage(String message) {
@@ -146,8 +155,7 @@ class RecordAddScreen extends HookConsumerWidget {
               content: Text(
                 message,
                 style: TextStyle(
-                  fontSize:
-                      22.0.responsiveFontSize(context, minFontSize: 16),
+                  fontSize: 22.0.responsiveFontSize(context, minFontSize: 16),
                 ),
               ),
               actions: [
@@ -156,8 +164,8 @@ class RecordAddScreen extends HookConsumerWidget {
                   child: Text(
                     '취소',
                     style: TextStyle(
-                      fontSize: 17.0
-                          .responsiveFontSize(context, minFontSize: 11),
+                      fontSize:
+                          17.0.responsiveFontSize(context, minFontSize: 11),
                     ),
                   ),
                 ),
@@ -166,8 +174,8 @@ class RecordAddScreen extends HookConsumerWidget {
                   child: Text(
                     '확인',
                     style: TextStyle(
-                      fontSize: 17.0
-                          .responsiveFontSize(context, minFontSize: 11),
+                      fontSize:
+                          17.0.responsiveFontSize(context, minFontSize: 11),
                     ),
                   ),
                 ),
@@ -218,6 +226,158 @@ class RecordAddScreen extends HookConsumerWidget {
           '${formattedDate(selectedDate.value)} 기록이 삭제 됐습니다.');
     }
 
+    Widget buildTeamGrid() {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final maxColumns = constraints.maxWidth >= 1020
+              ? 3
+              : constraints.maxWidth >= 680
+                  ? 2
+                  : 1;
+          final itemCount =
+              teams.value.length + (teams.value.length < 3 ? 1 : 0);
+          final columns = itemCount < maxColumns ? itemCount : maxColumns;
+          const spacing = 12.0;
+          final cardWidth = columns == 1
+              ? constraints.maxWidth
+              : (constraints.maxWidth - spacing * (columns - 1)) / columns;
+
+          return Wrap(
+            spacing: spacing,
+            runSpacing: spacing,
+            children: [
+              for (int i = 0; i < teams.value.length; i++)
+                SizedBox(
+                  width: cardWidth,
+                  child: TeamInputSection(
+                    teamIndex: i,
+                    team: teams.value[i],
+                    meta: teamMetas[i],
+                    isFirst: i == 0,
+                    isLast: i == teams.value.length - 1,
+                    isSelected: selectedTeam.value == i,
+                    showDeleteButton: teams.value.length == 3 && i == 2,
+                    onTap: () => selectedTeam.value = i,
+                    onRemoveTeam: () => removeTeam(i),
+                    onRemovePlayer: (p) => removePlayerFromTeam(p, i),
+                    onAttendanceChanged: () => teams.value = [...teams.value],
+                  ),
+                ),
+              if (teams.value.length < 3)
+                SizedBox(
+                  width: cardWidth,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: BRColors.black,
+                      side: const BorderSide(color: BRColors.greenB2),
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('팀 추가'),
+                    onPressed: addTeam,
+                  ),
+                ),
+            ],
+          );
+        },
+      );
+    }
+
+    Widget buildPlayerPicker() {
+      final query = playerQuery.value;
+      final filteredPlayers = availablePlayers.value
+          .where((player) => player.name.toLowerCase().contains(query))
+          .toList();
+
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: BRColors.whiteE8,
+          border: Border.all(color: BRColors.greyDa),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    '선수 추가',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: BRColors.greenCf,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text('팀 ${selectedTeam.value + 1}'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: playerSearchController,
+              decoration: InputDecoration(
+                hintText: '선수 검색',
+                isDense: true,
+                prefixIcon: const Icon(Icons.search),
+                filled: true,
+                fillColor: BRColors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            filteredPlayers.isEmpty
+                ? const SizedBox(
+                    height: 56,
+                    child: Center(child: Text('추가할 선수가 없습니다.')),
+                  )
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: filteredPlayers
+                        .map(
+                          (player) => ActionChip(
+                            backgroundColor: BRColors.greyDa,
+                            label: Text(player.name),
+                            onPressed: () => movePlayerToTeam(player),
+                          ),
+                        )
+                        .toList(),
+                  ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 50,
+              width: double.infinity,
+              child: ElevatedButton(
+                style:
+                    ElevatedButton.styleFrom(backgroundColor: BRColors.greenCf),
+                onPressed: onSave,
+                child: const Text(
+                  '저장',
+                  style: TextStyle(fontSize: 15, color: BRColors.black),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: BRColors.white,
       appBar: AppBar(
@@ -265,8 +425,8 @@ class RecordAddScreen extends HookConsumerWidget {
               height: 50,
               width: 200,
               child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: BRColors.greenCf),
+                style:
+                    ElevatedButton.styleFrom(backgroundColor: BRColors.greenCf),
                 onPressed: onRemove,
                 child: Text(
                   '${formattedDate(selectedDate.value)} 기록 삭제',
@@ -276,76 +436,27 @@ class RecordAddScreen extends HookConsumerWidget {
             ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 10),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (int i = 0; i < teams.value.length; i++)
-                    Expanded(
-                      child: TeamInputSection(
-                        teamIndex: i,
-                        team: teams.value[i],
-                        meta: teamMetas[i],
-                        isFirst: i == 0,
-                        isLast: i == teams.value.length - 1,
-                        isSelected: selectedTeam.value == i,
-                        showDeleteButton:
-                            teams.value.length == 3 && i == 2,
-                        onTap: () => selectedTeam.value = i,
-                        onRemoveTeam: () => removeTeam(i),
-                        onRemovePlayer: (p) => removePlayerFromTeam(p, i),
-                        onAttendanceChanged: () =>
-                            teams.value = [...teams.value],
-                      ),
-                    ),
-                  if (teams.value.length < 3)
-                    IconButton(
-                      icon: const Icon(Icons.add),
-                      onPressed: addTeam,
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Divider(),
-            const SizedBox(height: 5),
-            const Text('아래에서 선수를 선택해 팀에 추가하세요'),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: availablePlayers.value
-                  .map(
-                    (player) => ActionChip(
-                      backgroundColor: BRColors.greyDa,
-                      label: Text(player.name),
-                      onPressed: () => movePlayerToTeam(player),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 50,
-              width: 150,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: BRColors.greenCf),
-                onPressed: onSave,
-                child: const Text(
-                  '저장',
-                  style: TextStyle(fontSize: 15, color: BRColors.black),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 1100;
+
+          return Padding(
+            padding: EdgeInsets.all(isWide ? 24 : 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  flex: isWide ? 4 : 3,
+                  child: SingleChildScrollView(
+                    child: buildTeamGrid(),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 16),
+                buildPlayerPicker(),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
