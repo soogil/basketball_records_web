@@ -7,7 +7,7 @@ part of 'player_detail_presenter.dart';
 // **************************************************************************
 
 String _$playerDetailPresenterHash() =>
-    r'2fd433a367e59e0dd8c22d72d6797a7bdfdb8a25';
+    r'9fbce64598d37ccf74c1b992b247d359692d2c7c';
 
 /// Copied from Dart SDK
 class _SystemHash {
@@ -33,10 +33,12 @@ class _SystemHash {
 abstract class _$PlayerDetailPresenter
     extends BuildlessAutoDisposeAsyncNotifier<PlayerDetailState> {
   late final String playerId;
+  late final String? season;
 
   FutureOr<PlayerDetailState> build(
-    String playerId,
-  );
+    String playerId, {
+    String? season,
+  });
 }
 
 /// See also [PlayerDetailPresenter].
@@ -51,10 +53,12 @@ class PlayerDetailPresenterFamily
 
   /// See also [PlayerDetailPresenter].
   PlayerDetailPresenterProvider call(
-    String playerId,
-  ) {
+    String playerId, {
+    String? season,
+  }) {
     return PlayerDetailPresenterProvider(
       playerId,
+      season: season,
     );
   }
 
@@ -64,6 +68,7 @@ class PlayerDetailPresenterFamily
   ) {
     return call(
       provider.playerId,
+      season: provider.season,
     );
   }
 
@@ -88,9 +93,12 @@ class PlayerDetailPresenterProvider
         PlayerDetailState> {
   /// See also [PlayerDetailPresenter].
   PlayerDetailPresenterProvider(
-    String playerId,
-  ) : this._internal(
-          () => PlayerDetailPresenter()..playerId = playerId,
+    String playerId, {
+    String? season,
+  }) : this._internal(
+          () => PlayerDetailPresenter()
+            ..playerId = playerId
+            ..season = season,
           from: playerDetailPresenterProvider,
           name: r'playerDetailPresenterProvider',
           debugGetCreateSourceHash:
@@ -101,6 +109,7 @@ class PlayerDetailPresenterProvider
           allTransitiveDependencies:
               PlayerDetailPresenterFamily._allTransitiveDependencies,
           playerId: playerId,
+          season: season,
         );
 
   PlayerDetailPresenterProvider._internal(
@@ -111,9 +120,11 @@ class PlayerDetailPresenterProvider
     required super.debugGetCreateSourceHash,
     required super.from,
     required this.playerId,
+    required this.season,
   }) : super.internal();
 
   final String playerId;
+  final String? season;
 
   @override
   FutureOr<PlayerDetailState> runNotifierBuild(
@@ -121,6 +132,7 @@ class PlayerDetailPresenterProvider
   ) {
     return notifier.build(
       playerId,
+      season: season,
     );
   }
 
@@ -129,13 +141,16 @@ class PlayerDetailPresenterProvider
     return ProviderOverride(
       origin: this,
       override: PlayerDetailPresenterProvider._internal(
-        () => create()..playerId = playerId,
+        () => create()
+          ..playerId = playerId
+          ..season = season,
         from: from,
         name: null,
         dependencies: null,
         allTransitiveDependencies: null,
         debugGetCreateSourceHash: null,
         playerId: playerId,
+        season: season,
       ),
     );
   }
@@ -148,13 +163,16 @@ class PlayerDetailPresenterProvider
 
   @override
   bool operator ==(Object other) {
-    return other is PlayerDetailPresenterProvider && other.playerId == playerId;
+    return other is PlayerDetailPresenterProvider &&
+        other.playerId == playerId &&
+        other.season == season;
   }
 
   @override
   int get hashCode {
     var hash = _SystemHash.combine(0, runtimeType.hashCode);
     hash = _SystemHash.combine(hash, playerId.hashCode);
+    hash = _SystemHash.combine(hash, season.hashCode);
 
     return _SystemHash.finish(hash);
   }
@@ -166,6 +184,9 @@ mixin PlayerDetailPresenterRef
     on AutoDisposeAsyncNotifierProviderRef<PlayerDetailState> {
   /// The parameter `playerId` of this provider.
   String get playerId;
+
+  /// The parameter `season` of this provider.
+  String? get season;
 }
 
 class _PlayerDetailPresenterProviderElement
@@ -175,6 +196,8 @@ class _PlayerDetailPresenterProviderElement
 
   @override
   String get playerId => (origin as PlayerDetailPresenterProvider).playerId;
+  @override
+  String? get season => (origin as PlayerDetailPresenterProvider).season;
 }
 // ignore_for_file: type=lint
 // ignore_for_file: subtype_of_sealed_class, invalid_use_of_internal_member, invalid_use_of_visible_for_testing_member, deprecated_member_use_from_same_package

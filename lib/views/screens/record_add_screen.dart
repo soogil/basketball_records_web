@@ -5,6 +5,7 @@ import 'package:iggys_point/core/utils.dart';
 import 'package:flutter/material.dart';
 import 'package:iggys_point/models/player_model.dart';
 import 'package:iggys_point/presenters/record_add_presenter.dart';
+import 'package:iggys_point/presenters/main_presenter.dart';
 import 'package:iggys_point/views/widgets/team_input_section.dart';
 
 class RecordAddScreen extends HookConsumerWidget {
@@ -23,7 +24,10 @@ class RecordAddScreen extends HookConsumerWidget {
     final teams = useState<List<List<PlayerGameInput>>>([[], []]);
     final teamMetas = useMemoized(() => [TeamMeta(), TeamMeta()], []);
     final selectedTeam = useState<int>(0);
-    final isExistRecord = useState<bool>(false);
+    final recordLookup = useState<AsyncValue<bool>>(const AsyncData(false));
+    final lookupVersion = useRef(0);
+    final isBusy = useState(false);
+    final isCurrentSeason = ref.watch(isCurrentSeasonProvider);
     final selectedDate = useState<DateTime?>(null);
     final playerSearchController = useTextEditingController();
     final playerQuery = useState<String>('');
@@ -33,18 +37,21 @@ class RecordAddScreen extends HookConsumerWidget {
       meta.gamesController.addListener(() {
         final games = meta.gamesController.text;
         for (var player in teams.value[teamIdx]) {
+          if (player.attendanceScore <= 0) continue;
           player.totalGamesController.text = games;
         }
       });
       meta.winsController.addListener(() {
         final wins = meta.winsController.text;
         for (var player in teams.value[teamIdx]) {
+          if (player.attendanceScore <= 0) continue;
           player.winGamesController.text = wins;
         }
       });
       meta.scoreController.addListener(() {
         final score = meta.scoreController.text;
         for (var player in teams.value[teamIdx]) {
+          if (player.attendanceScore <= 0) continue;
           player.winScoreController.text = score;
         }
       });
@@ -55,6 +62,11 @@ class RecordAddScreen extends HookConsumerWidget {
         bindTeamInputListeners(i);
       }
       return () {
+        for (final team in teams.value) {
+          for (final player in team) {
+            player.dispose();
+          }
+        }
         for (var meta in teamMetas) {
           meta.dispose();
         }
@@ -84,6 +96,9 @@ class RecordAddScreen extends HookConsumerWidget {
     }
 
     void removeTeam(int idx) {
+      for (final player in teams.value[idx]) {
+        player.dispose();
+      }
       final removedPlayers = teams.value[idx].map((e) => e.player);
       availablePlayers.value = [...availablePlayers.value, ...removedPlayers]
         ..sort((a, b) => a.name.compareTo(b.name));
@@ -109,9 +124,7 @@ class RecordAddScreen extends HookConsumerWidget {
 
       final playerInput = PlayerGameInput(player: player);
       final meta = teamMetas[selectedTeam.value];
-      playerInput.totalGamesController.text = meta.gamesController.text;
-      playerInput.winGamesController.text = meta.winsController.text;
-      playerInput.winScoreController.text = meta.scoreController.text;
+      playerInput.applyTeam(meta);
 
       final newTeams = List<List<PlayerGameInput>>.from(teams.value);
       newTeams[selectedTeam.value] = [
@@ -129,17 +142,18 @@ class RecordAddScreen extends HookConsumerWidget {
 
       availablePlayers.value = [...availablePlayers.value, playerInput.player]
         ..sort((a, b) => a.name.compareTo(b.name));
+      playerInput.dispose();
     }
 
     Future<void> showDialogMessage(String message) {
       return showDialog(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           contentPadding: const EdgeInsets.all(30),
           content: Text(message, style: const TextStyle(fontSize: 20)),
           actions: [
             ElevatedButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('확인'),
             ),
           ],
@@ -150,7 +164,7 @@ class RecordAddScreen extends HookConsumerWidget {
     Future<bool> showConfirmDialog(String message) async {
       return await showDialog<bool>(
             context: context,
-            builder: (_) => AlertDialog(
+            builder: (dialogContext) => AlertDialog(
               contentPadding: const EdgeInsets.all(30),
               content: Text(
                 message,
@@ -160,7 +174,7 @@ class RecordAddScreen extends HookConsumerWidget {
               ),
               actions: [
                 ElevatedButton(
-                  onPressed: () => Navigator.pop(context, false),
+                  onPressed: () => Navigator.pop(dialogContext, false),
                   child: Text(
                     '취소',
                     style: TextStyle(
@@ -170,7 +184,7 @@ class RecordAddScreen extends HookConsumerWidget {
                   ),
                 ),
                 ElevatedButton(
-                  onPressed: () => Navigator.pop(context, true),
+                  onPressed: () => Navigator.pop(dialogContext, true),
                   child: Text(
                     '확인',
                     style: TextStyle(
@@ -185,45 +199,81 @@ class RecordAddScreen extends HookConsumerWidget {
           false;
     }
 
+    Future<void> checkDate(DateTime date) async {
+      final version = ++lookupVersion.value;
+      recordLookup.value = const AsyncLoading();
+      try {
+        final exists = await ref
+            .read(recordAddPresenterProvider.notifier)
+            .hasAnyRealRecordOnDate(formattedDate(date));
+        if (context.mounted &&
+            version == lookupVersion.value &&
+            selectedDate.value == date) {
+          recordLookup.value = AsyncData(exists);
+        }
+      } catch (error, stack) {
+        if (context.mounted &&
+            version == lookupVersion.value &&
+            selectedDate.value == date) {
+          recordLookup.value = AsyncError(error, stack);
+        }
+      }
+    }
+
+    String errorMessage(Object error) => error.toString().replaceFirst(
+        RegExp(r'^(Bad state: |FormatException: |Exception: )'), '');
+
     Future<void> onSave() async {
-      if (selectedDate.value == null) {
-        showDialogMessage('날짜를 선택 하세요.');
+      if (isBusy.value) return;
+      final date = selectedDate.value;
+      if (date == null) {
+        await showDialogMessage('날짜를 선택하세요.');
         return;
       }
-      if (isExistRecord.value) {
-        showDialogMessage('해당 날짜에 기록이 있습니다.\n기록을 삭제하고 저장 해주세요.');
+      if (recordLookup.value is! AsyncData<bool>) return;
+      if (recordLookup.value.requireValue) {
+        await showDialogMessage('해당 날짜에 기록이 있습니다.\n기록을 삭제하고 저장하세요.');
         return;
       }
-
-      final teamInputs = List<TeamInput>.generate(
-        teams.value.length,
-        (i) => TeamInput(teamName: '팀 ${i + 1}', players: teams.value[i]),
-      );
-
-      await ref.read(recordAddPresenterProvider.notifier).saveRecords(
-            selectedDate.value!,
-            teamInputs,
-            availablePlayers.value,
-          );
-
-      if (context.mounted) Navigator.pop(context);
+      isBusy.value = true;
+      try {
+        final inputs = [
+          for (final team in teams.value)
+            for (final player in team) player.toRecordInput(),
+        ];
+        await ref.read(recordAddPresenterProvider.notifier).saveRecords(
+              date,
+              inputs,
+              List.of(availablePlayers.value),
+            );
+        if (context.mounted) Navigator.pop(context);
+      } catch (error) {
+        if (context.mounted) await showDialogMessage(errorMessage(error));
+      } finally {
+        if (context.mounted) isBusy.value = false;
+      }
     }
 
     Future<void> onRemove() async {
-      if (selectedDate.value == null) return;
-
-      final confirmed = await showConfirmDialog('정말 삭제 하시겠습니까?');
-      if (!confirmed) return;
-
-      final success = await ref
-          .read(recordAddPresenterProvider.notifier)
-          .removeRecordFromDate(selectedDate.value!);
-
-      if (!success) return;
-
-      isExistRecord.value = false;
-      await showDialogMessage(
-          '${formattedDate(selectedDate.value)} 기록이 삭제 됐습니다.');
+      if (isBusy.value) return;
+      final date = selectedDate.value;
+      if (date == null) return;
+      isBusy.value = true;
+      try {
+        final confirmed = await showConfirmDialog('정말 삭제하시겠습니까?');
+        if (!context.mounted || !confirmed) return;
+        final success = await ref
+            .read(recordAddPresenterProvider.notifier)
+            .removeRecordFromDate(date);
+        if (!context.mounted) return;
+        if (!success) throw StateError('기록을 삭제하지 못했습니다. 다시 시도하세요.');
+        recordLookup.value = const AsyncData(false);
+        await showDialogMessage('${formattedDate(date)} 기록이 삭제됐습니다.');
+      } catch (error) {
+        if (context.mounted) await showDialogMessage(errorMessage(error));
+      } finally {
+        if (context.mounted) isBusy.value = false;
+      }
     }
 
     Widget buildTeamGrid() {
@@ -360,13 +410,24 @@ class RecordAddScreen extends HookConsumerWidget {
                         .toList(),
                   ),
             const SizedBox(height: 16),
+            if (recordLookup.value.isLoading) const LinearProgressIndicator(),
+            if (recordLookup.value.hasError)
+              Row(children: [
+                const Expanded(child: Text('기록 확인에 실패했습니다. 다시 확인하세요.')),
+                TextButton(
+                    onPressed: () => checkDate(selectedDate.value!),
+                    child: const Text('다시 확인')),
+              ]),
             SizedBox(
               height: 50,
               width: double.infinity,
               child: ElevatedButton(
                 style:
                     ElevatedButton.styleFrom(backgroundColor: BRColors.greenCf),
-                onPressed: onSave,
+                onPressed:
+                    isBusy.value || recordLookup.value is! AsyncData<bool>
+                        ? null
+                        : onSave,
                 child: const Text(
                   '저장',
                   style: TextStyle(fontSize: 15, color: BRColors.black),
@@ -376,6 +437,12 @@ class RecordAddScreen extends HookConsumerWidget {
           ],
         ),
       );
+    }
+
+    if (!isCurrentSeason) {
+      return Scaffold(
+          appBar: AppBar(title: const Text('기록 추가')),
+          body: const Center(child: Text('과거 시즌은 조회만 할 수 있습니다.')));
     }
 
     return Scaffold(
@@ -388,29 +455,31 @@ class RecordAddScreen extends HookConsumerWidget {
           width: 200,
           height: 50,
           child: InkWell(
-            onTap: () async {
-              final date = await showDatePicker(
-                context: context,
-                initialDate: DateTime.now(),
-                firstDate: DateTime(2025, 1, 1),
-                lastDate: DateTime.now(),
-              );
+            onTap: isBusy.value
+                ? null
+                : () async {
+                    final date = await showDatePicker(
+                      context: context,
+                      initialDate: DateTime.now(),
+                      firstDate: DateTime(DateTime.now().year, 1, 1),
+                      lastDate: DateTime.now(),
+                    );
 
-              if (date != null) {
-                selectedDate.value = date;
-                isExistRecord.value = await ref
-                    .read(recordAddPresenterProvider.notifier)
-                    .hasAnyRealRecordOnDate(formattedDate(date));
-              }
-            },
+                    if (context.mounted && date != null) {
+                      selectedDate.value = date;
+                      await checkDate(date);
+                    }
+                  },
             child: Row(
               children: [
-                Text(
+                Expanded(
+                    child: Text(
                   selectedDate.value == null
                       ? '날짜를 선택 하세요.'
                       : formattedDate(selectedDate.value),
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: BRColors.white, fontSize: 20),
-                ),
+                )),
                 const SizedBox(width: 5),
                 const Icon(Icons.calendar_today,
                     color: BRColors.white, size: 25),
@@ -419,7 +488,8 @@ class RecordAddScreen extends HookConsumerWidget {
           ),
         ),
         actions: [
-          if (selectedDate.value != null && isExistRecord.value)
+          if (selectedDate.value != null &&
+              recordLookup.value.valueOrNull == true)
             Container(
               margin: const EdgeInsets.only(right: 30),
               height: 50,
@@ -427,7 +497,7 @@ class RecordAddScreen extends HookConsumerWidget {
               child: ElevatedButton(
                 style:
                     ElevatedButton.styleFrom(backgroundColor: BRColors.greenCf),
-                onPressed: onRemove,
+                onPressed: isBusy.value ? null : onRemove,
                 child: Text(
                   '${formattedDate(selectedDate.value)} 기록 삭제',
                   style: const TextStyle(fontSize: 15, color: BRColors.black),
@@ -436,28 +506,30 @@ class RecordAddScreen extends HookConsumerWidget {
             ),
         ],
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 1100;
+      body: AbsorbPointer(
+          absorbing: isBusy.value,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 1100;
 
-          return Padding(
-            padding: EdgeInsets.all(isWide ? 24 : 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: isWide ? 4 : 3,
-                  child: SingleChildScrollView(
-                    child: buildTeamGrid(),
-                  ),
+              return Padding(
+                padding: EdgeInsets.all(isWide ? 24 : 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: isWide ? 4 : 3,
+                      child: SingleChildScrollView(
+                        child: buildTeamGrid(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    buildPlayerPicker(),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                buildPlayerPicker(),
-              ],
-            ),
-          );
-        },
-      ),
+              );
+            },
+          )),
     );
   }
 }

@@ -11,7 +11,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:iggys_point/core/api/firestore_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-
 void main() {
   group('FireStoreApi - pure logic', () {
     test('isMilestonePassed: 299 -> 300 은 true', () {
@@ -36,7 +35,8 @@ void main() {
 
     setUp(() {
       fake = FakeFirebaseFirestore();
-      api = FireStoreApi(fake as FirebaseFirestore);
+      api = FireStoreApi(fake as FirebaseFirestore,
+          now: () => DateTime(2025, 12, 31));
     });
 
     test('addPlayer: players와 playerRecords가 같은 id로 생성된다', () async {
@@ -47,7 +47,8 @@ void main() {
 
       final playerId = playersSnap.docs.first.id;
 
-      final recordDoc = await fake.collection('playerRecords').doc(playerId).get();
+      final recordDoc =
+          await fake.collection('playerRecords').doc(playerId).get();
       expect(recordDoc.exists, true);
       expect(recordDoc.data()!['records'], isA<List>());
       expect((recordDoc.data()!['records'] as List).length, 0);
@@ -69,7 +70,9 @@ void main() {
     test('addPlayer: 휴면 선수와 같은 이름 등록 시 Exception을 던진다', () async {
       await api.addPlayer('Bird');
       final snap = await fake.collection('players').get();
-      await fake.collection('players').doc(snap.docs.first.id)
+      await fake
+          .collection('players')
+          .doc(snap.docs.first.id)
           .update({'status': 'inactive'});
       expect(() => api.addPlayer('Bird'), throwsException);
     });
@@ -83,7 +86,8 @@ void main() {
       await api.removePlayer(playerId);
 
       final playerDoc = await fake.collection('players').doc(playerId).get();
-      final recordDoc = await fake.collection('playerRecords').doc(playerId).get();
+      final recordDoc =
+          await fake.collection('playerRecords').doc(playerId).get();
 
       expect(playerDoc.exists, false);
       expect(recordDoc.exists, false);
@@ -99,7 +103,8 @@ void main() {
       final playerDoc = await fake.collection('players').doc(playerId).get();
       expect(playerDoc.data()!['status'], 'inactive');
       // playerRecords는 삭제되지 않고 유지됨
-      final recordDoc = await fake.collection('playerRecords').doc(playerId).get();
+      final recordDoc =
+          await fake.collection('playerRecords').doc(playerId).get();
       expect(recordDoc.exists, true);
     });
 
@@ -126,7 +131,8 @@ void main() {
 
       final restored = await fake.collection('players').doc(playerId).get();
       expect(restored.data()!['name'], original['name']);
-      expect(restored.data()!['accumulatedScore'], original['accumulatedScore']);
+      expect(
+          restored.data()!['accumulatedScore'], original['accumulatedScore']);
     });
 
     test('hasAnyRealRecordOnDate: 날짜 기록이 전부 0이면 false', () async {
@@ -171,7 +177,8 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
-          fireStoreApiProvider.overrideWith((ref) => FireStoreApi(fake as FirebaseFirestore)),
+          fireStoreApiProvider
+              .overrideWith((ref) => FireStoreApi(fake as FirebaseFirestore)),
         ],
       );
       addTearDown(container.dispose);
@@ -186,14 +193,14 @@ void main() {
     });
   });
 
-  group('시즌 데이터 초기화 테스트', ()
-  {
+  group('시즌 데이터 초기화 테스트', () {
     late FakeFirebaseFirestore fake;
     late FireStoreApi api;
 
     setUp(() {
       fake = FakeFirebaseFirestore();
-      api = FireStoreApi(fake as FirebaseFirestore);
+      api = FireStoreApi(fake as FirebaseFirestore,
+          now: () => DateTime(2026, 1, 1));
     });
 
     test('archiveAndResetSeason: 데이터 백업 후 시즌 점수 초기화, 누적 점수 유지 확인', () async {
@@ -238,9 +245,8 @@ void main() {
           reason: '백업된 데이터는 기존 점수(100)를 가지고 있어야 함');
 
       // 3-2. 초기화 확인 (players)
-      final currentSnapshot = await fake.collection('players')
-          .doc(playerId)
-          .get();
+      final currentSnapshot =
+          await fake.collection('players').doc(playerId).get();
 
       expect(currentSnapshot.data()!['totalScore'], 0,
           reason: '현재 시즌 점수는 0으로 초기화되어야 함');
@@ -252,8 +258,8 @@ void main() {
           reason: '누적 점수는 초기화되지 않고 유지되어야 함');
 
       // 3-3. 기록 초기화 확인 (playerRecords)
-      final recordSnapshot = await fake.collection('playerRecords').doc(
-          playerId).get();
+      final recordSnapshot =
+          await fake.collection('playerRecords').doc(playerId).get();
       final List records = recordSnapshot.data()!['records'];
 
       expect(records.isEmpty, true, reason: '현재 시즌의 기록 리스트는 비워져야 함');

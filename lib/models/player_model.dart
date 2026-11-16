@@ -65,7 +65,42 @@ class PlayerModel with _$PlayerModel {
       );
 }
 
-/// 기록 입력 시 선수별 입력 데이터. Presenter와 View 사이를 오가므로 models 레이어에 위치.
+/// 컨트롤러 없이 저장 계층에 전달하는 선수 기록.
+class PlayerRecordInput {
+  const PlayerRecordInput({
+    required this.playerId,
+    required this.playerName,
+    required this.attendanceScore,
+    this.winScore = 0,
+    this.winGames = 0,
+    this.totalGames = 0,
+  });
+
+  final String playerId;
+  final String playerName;
+  final int attendanceScore;
+  final int winScore;
+  final double winGames;
+  final int totalGames;
+
+  void validate() {
+    if (playerId.isEmpty || ![0, 15, 10, -5].contains(attendanceScore)) {
+      throw FormatException('$playerName: 출석 정보를 확인하세요.');
+    }
+    if (winScore < 0 || totalGames < 0 || !winGames.isFinite || winGames < 0) {
+      throw FormatException('$playerName: 경기·승리·승점은 0 이상이어야 합니다.');
+    }
+    if (winGames > totalGames) {
+      throw FormatException('$playerName: 승리는 경기 수를 초과할 수 없습니다.');
+    }
+    if (attendanceScore <= 0 &&
+        (winScore != 0 || winGames != 0 || totalGames != 0)) {
+      throw FormatException('$playerName: 결석·노쇼의 경기·승리·승점은 0이어야 합니다.');
+    }
+  }
+}
+
+/// 화면이 소유하며 제거·종료 시 해제하는 선수별 입력 컨트롤러.
 class PlayerGameInput {
   final PlayerModel player;
   int attendanceScore;
@@ -80,21 +115,86 @@ class PlayerGameInput {
         winGamesController = TextEditingController(text: '0'),
         winScoreController = TextEditingController(text: '0');
 
-  int get winScore => int.parse(winScoreController.text);
-  int get winGames => int.parse(winGamesController.text);
-  int get totalGames => int.parse(totalGamesController.text);
+  int get winScore => _integer(winScoreController.text, '승점');
+  double get winGames {
+    final value = winGamesController.text.trim();
+    final parsed = value.isEmpty ? 0.0 : double.tryParse(value);
+    if (parsed == null || !parsed.isFinite || parsed < 0) {
+      throw FormatException('$playerName: 승리는 0 이상의 숫자로 입력하세요.');
+    }
+    return parsed;
+  }
+
+  int get totalGames => _integer(totalGamesController.text, '경기');
   String get playerId => player.id;
   String get playerName => player.name;
+
+  int _integer(String text, String label) {
+    final value = text.trim();
+    final parsed = value.isEmpty ? 0 : int.tryParse(value);
+    if (parsed == null || parsed < 0) {
+      throw FormatException('$playerName: $label 값은 0 이상의 정수로 입력하세요.');
+    }
+    return parsed;
+  }
+
+  String? get totalGamesError {
+    try {
+      totalGames;
+      return null;
+    } on FormatException {
+      return '0 이상의 정수';
+    }
+  }
+
+  String? get winGamesError {
+    try {
+      if (totalGamesError == null && winGames > totalGames) return '경기 수 이하';
+      winGames;
+      return null;
+    } on FormatException {
+      return '0 이상의 숫자';
+    }
+  }
+
+  String? get winScoreError {
+    try {
+      winScore;
+      return null;
+    } on FormatException {
+      return '0 이상의 정수';
+    }
+  }
+
+  PlayerRecordInput toRecordInput() {
+    final input = PlayerRecordInput(
+      playerId: playerId,
+      playerName: playerName,
+      attendanceScore: attendanceScore,
+      winScore: attendanceScore <= 0 ? 0 : winScore,
+      winGames: attendanceScore <= 0 ? 0 : winGames,
+      totalGames: attendanceScore <= 0 ? 0 : totalGames,
+    );
+    input.validate();
+    return input;
+  }
+
+  void applyTeam(TeamMeta meta) {
+    if (attendanceScore <= 0) return;
+    totalGamesController.text = meta.gamesController.text;
+    winGamesController.text = meta.winsController.text;
+    winScoreController.text = meta.scoreController.text;
+  }
+
+  void dispose() {
+    totalGamesController.dispose();
+    winGamesController.dispose();
+    winScoreController.dispose();
+  }
 
   @override
   String toString() => '이름: ${player.name} 참석: $attendanceScore '
       '게임 수: ${totalGamesController.text} 승리: ${winGamesController.text} 승점: ${winScoreController.text}';
-}
-
-class TeamInput {
-  final String teamName;
-  final List<PlayerGameInput> players;
-  TeamInput({required this.teamName, required this.players});
 }
 
 class TeamMeta {
@@ -103,9 +203,9 @@ class TeamMeta {
   final TextEditingController scoreController;
 
   TeamMeta()
-      : gamesController = TextEditingController(),
-        winsController = TextEditingController(),
-        scoreController = TextEditingController();
+      : gamesController = TextEditingController(text: '0'),
+        winsController = TextEditingController(text: '0'),
+        scoreController = TextEditingController(text: '0');
 
   void dispose() {
     gamesController.dispose();
@@ -158,8 +258,8 @@ class TierInfo {
     required this.barColor,
   });
   final String name;
-  final Color badgeColor;  // 뱃지 배경색
-  final Color barColor;    // 진행 바 색상
+  final Color badgeColor; // 뱃지 배경색
+  final Color barColor; // 진행 바 색상
 }
 
 extension PlayerModelTier on PlayerModel {
@@ -213,8 +313,7 @@ extension PlayerModelTier on PlayerModel {
   }
 
   /// 다음 마일스톤 점수 (1800 이후로도 계속 300씩 증가)
-  int get nextMilestone =>
-      ((accumulatedScore ~/ _milestone) + 1) * _milestone;
+  int get nextMilestone => ((accumulatedScore ~/ _milestone) + 1) * _milestone;
 
   /// 현재 구간 내 진행도 (0.0 ~ 1.0) — 1800 이후로도 순환
   double get milestoneProgress =>
@@ -276,7 +375,6 @@ enum PlayerColumn {
 
   static List<PlayerColumn> get currentYearColumns => values
       .where((column) =>
-          column != PlayerColumn.winScore &&
-          column != PlayerColumn.totalScore)
+          column != PlayerColumn.winScore && column != PlayerColumn.totalScore)
       .toList();
 }

@@ -1,50 +1,127 @@
-/**
- * 시즌 아카이브 스크립트 (GitHub Actions에서 매년 1월 1일 자동 실행)
- * - players / playerRecords → seasons/{previousYear}/ 로 백업
- * - 시즌 점수 초기화 (누적 점수, status, name 유지)
- */
-const admin = require('firebase-admin');
+const STATE_PATH = 'appState/currentSeason';
 
-const credentials = JSON.parse(process.env.FIREBASE_CREDENTIALS);
-admin.initializeApp({ credential: admin.credential.cert(credentials) });
-const db = admin.firestore();
-
-async function run() {
-  // 실행 시점은 KST 1월 1일이지만 UTC로는 12월 31일이므로 getFullYear()는 전년도
-  const seasonName = new Date().getFullYear().toString();
-  console.log(`[archiveSeason] 시즌 아카이브 시작: ${seasonName}`);
-
-  const [playersSnapshot, recordsSnapshot] = await Promise.all([
-    db.collection('players').get(),
-    db.collection('playerRecords').get(),
-  ]);
-
-  // Firestore batch는 500건 제한이 있으므로 청크 단위로 처리
-  const ops = [];
-
-  for (const doc of playersSnapshot.docs) {
-    ops.push({ type: 'set', ref: db.collection('seasons').doc(seasonName).collection('players').doc(doc.id), data: doc.data() });
-    ops.push({ type: 'update', ref: db.collection('players').doc(doc.id), data: { totalScore: 0, attendanceScore: 0, winScore: 0, seasonTotalGames: 0, seasonTotalWins: 0.0, scoreAchieved: false } });
-  }
-
-  for (const doc of recordsSnapshot.docs) {
-    ops.push({ type: 'set', ref: db.collection('seasons').doc(seasonName).collection('playerRecords').doc(doc.id), data: doc.data() });
-    ops.push({ type: 'set', ref: db.collection('playerRecords').doc(doc.id), data: { records: [] } });
-  }
-
-  // 500건씩 나눠서 commit
-  const CHUNK = 499;
-  for (let i = 0; i < ops.length; i += CHUNK) {
-    const batch = db.batch();
-    for (const op of ops.slice(i, i + CHUNK)) {
-      if (op.type === 'set') batch.set(op.ref, op.data);
-      else batch.update(op.ref, op.data);
-    }
-    await batch.commit();
-    console.log(`  배치 커밋 완료 (${Math.min(i + CHUNK, ops.length)}/${ops.length})`);
-  }
-
-  console.log(`[archiveSeason] 완료: ${seasonName} 시즌 아카이브 및 초기화`);
+function currentYear(now = new Date()) {
+  return Number(new Intl.DateTimeFormat('en', {
+    year: 'numeric', timeZone: 'Asia/Seoul',
+  }).format(now));
 }
 
-run().catch((e) => { console.error(e); process.exit(1); });
+function previousSeason(now = new Date()) {
+  return String(currentYear(now) - 1);
+}
+
+// Keep this protocol in sync with lib/core/api/season_archive.dart.
+// Each player's backups, reset, and progress marker commit together.
+async function archiveSeason(db, seasonName, { now = new Date(), log = () => {} } = {}) {
+  const year = Number(seasonName);
+  if (!/^\d{4}$/.test(seasonName) || year >= currentYear(now)) {
+    throw new Error('Specify a finished season year.');
+  }
+  const root = db.collection('seasons').doc(seasonName);
+  const stateRef = db.doc(STATE_PATH);
+  const oldBackups = await Promise.all([
+    root.collection('players').limit(1).get(),
+    root.collection('playerRecords').limit(1).get(),
+  ]);
+  const started = await db.runTransaction(async (tx) => {
+    const season = await tx.get(root);
+    const state = await tx.get(stateRef);
+    const status = season.data()?.archiveStatus;
+    if (status === 'complete') return false;
+    if (status !== 'running' && (season.exists || oldBackups.some((s) => !s.empty))) {
+      throw new Error('Existing season backup is preserved; refusing to overwrite it.');
+    }
+    const active = state.data();
+    if (active?.archivingSeason != null && active.archivingSeason !== seasonName) {
+      throw new Error('Another season archive is running.');
+    }
+    if ((active?.year != null && active.year !== seasonName) ||
+        (active?.year == null && year !== currentYear(now) - 1)) {
+      throw new Error('The active data does not belong to the requested season.');
+    }
+    tx.set(root, { year: seasonName, archiveStatus: 'running' }, { merge: true });
+    tx.set(stateRef, { year: seasonName, archivingSeason: seasonName }, { merge: true });
+    return true;
+  });
+  if (!started) return { skipped: true };
+
+  const snapshots = await Promise.all([
+    db.collection('players').get(), db.collection('playerRecords').get(),
+  ]);
+  const ids = new Set(snapshots.flatMap((snapshot) => snapshot.docs.map((doc) => doc.id)));
+  for (const id of ids) {
+    await db.runTransaction(async (tx) => {
+      const markerRef = root.collection('archiveProgress').doc(id);
+      const playerRef = db.collection('players').doc(id);
+      const recordsRef = db.collection('playerRecords').doc(id);
+      const state = await tx.get(stateRef);
+      const marker = await tx.get(markerRef);
+      if (marker.exists) return;
+      if (state.data()?.archivingSeason !== seasonName) throw new Error('Archive state changed.');
+      const player = await tx.get(playerRef);
+      const records = await tx.get(recordsRef);
+      if ((records.data()?.records ?? []).some((record) =>
+        typeof record.date !== 'string' || !record.date.startsWith(`${seasonName}-`))) {
+        throw new Error(`Other-season records found for ${id}; archive stopped.`);
+      }
+      if (player.exists) {
+        tx.set(root.collection('players').doc(id), player.data());
+        tx.update(playerRef, {
+          totalScore: 0, attendanceScore: 0, winScore: 0,
+          seasonTotalGames: 0, seasonTotalWins: 0, scoreAchieved: false,
+        });
+      }
+      if (records.exists) {
+        tx.set(root.collection('playerRecords').doc(id), records.data());
+        tx.set(recordsRef, { records: [] }, { merge: true });
+      }
+      tx.set(markerRef, { complete: true });
+    });
+    log(`[archiveSeason] completed player ${id}`);
+  }
+
+  await db.runTransaction(async (tx) => {
+    const season = await tx.get(root);
+    const state = await tx.get(stateRef);
+    if (season.data()?.archiveStatus === 'complete') return;
+    if (state.data()?.archivingSeason !== seasonName) throw new Error('Archive state changed.');
+    tx.update(root, { archiveStatus: 'complete', archivedAt: now.toISOString() });
+    tx.update(stateRef, { year: String(year + 1), archivingSeason: null });
+  });
+  return { skipped: false, players: ids.size };
+}
+
+// Index legacy subcollections without touching their saved contents.
+async function repairSeasonIndex(db) {
+  const references = await db.collection('seasons').listDocuments();
+  let repaired = 0;
+  for (const root of references) {
+    if (!/^\d{4}$/.test(root.id)) continue;
+    const created = await db.runTransaction(async (tx) => {
+      if ((await tx.get(root)).exists) return false;
+      tx.set(root, { year: root.id, archiveStatus: 'legacy' });
+      return true;
+    });
+    if (created) repaired++;
+  }
+  return repaired;
+}
+
+async function main() {
+  const admin = require('firebase-admin');
+  const credentials = JSON.parse(process.env.FIREBASE_CREDENTIALS);
+  admin.initializeApp({ credential: admin.credential.cert(credentials) });
+  const db = admin.firestore();
+  if (process.argv.includes('--repair-season-index')) {
+    console.log(`[archiveSeason] indexed ${await repairSeasonIndex(db)} legacy seasons`);
+    return;
+  }
+  const option = process.argv.indexOf('--season');
+  const season = (option >= 0 ? process.argv[option + 1] : process.env.ARCHIVE_SEASON) ||
+    (process.env.GITHUB_EVENT_NAME === 'schedule' ? previousSeason() : null);
+  if (!season) throw new Error('Specify --season YYYY or ARCHIVE_SEASON for a manual run.');
+  console.log(`[archiveSeason] ${season}:`, await archiveSeason(db, season, { log: console.log }));
+}
+
+module.exports = { archiveSeason, repairSeasonIndex, previousSeason };
+if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });

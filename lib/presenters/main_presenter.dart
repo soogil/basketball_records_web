@@ -30,12 +30,13 @@ class MainPresenter extends _$MainPresenter implements IMainPresenter {
     if (!seasons.contains(currentSeason)) {
       seasons.insert(0, currentSeason);
     }
+    seasons.sort((a, b) => b.compareTo(a));
     return seasons;
   }
 
   Future<List<PlayerModel>> _fetchPlayers(String season) async {
     final currentSeason = ref.read(currentSeasonProvider);
-    final bool isNewSeason = int.parse(currentSeason) >= 2026;
+    final bool isNewSeason = int.parse(season) >= 2026;
 
     final List<PlayerModel> players = currentSeason == season
         ? await _repository.getPlayers()
@@ -50,6 +51,7 @@ class MainPresenter extends _$MainPresenter implements IMainPresenter {
 
   @override
   Future<void> addPlayer(String name) async {
+    _requireCurrentSeason();
     await _repository.addPlayer(name);
   }
 
@@ -60,7 +62,14 @@ class MainPresenter extends _$MainPresenter implements IMainPresenter {
 
   @override
   Future<void> restorePlayer(String playerId) async {
+    _requireCurrentSeason();
     await _repository.restorePlayer(playerId);
+  }
+
+  void _requireCurrentSeason() {
+    if (!ref.read(isCurrentSeasonProvider)) {
+      throw StateError('과거 시즌은 조회만 할 수 있습니다.');
+    }
   }
 
   List<PlayerModel> sortPlayers(
@@ -114,7 +123,6 @@ class MainPresenter extends _$MainPresenter implements IMainPresenter {
     final sorted = sortPlayers(state.value!.players, column);
     state = AsyncData(state.value!.copyWith(players: sorted));
   }
-
 }
 
 final selectedSeasonProvider = StateProvider<String>((ref) {

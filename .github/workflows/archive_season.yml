@@ -4,7 +4,12 @@ on:
   schedule:
     # 매년 1월 1일 00:00 KST (= UTC 15:00, 12월 31일)
     - cron: '0 15 31 12 *'
-  workflow_dispatch:   # 수동 실행 버튼 (테스트용)
+  workflow_dispatch:
+    inputs:
+      season:
+        description: '마감할 시즌 연도 (예: 2025). 기존 백업은 덮어쓰지 않습니다.'
+        required: true
+        type: string
 
 jobs:
   archive:
@@ -17,11 +22,16 @@ jobs:
           node-version: '20'
 
       - name: 의존성 설치
-        run: npm install firebase-admin
+        run: npm install --omit=dev
+        working-directory: functions
+
+      - name: 백업 회귀 테스트
+        run: npm test
         working-directory: functions
 
       - name: 시즌 아카이브 실행
         env:
           FIREBASE_CREDENTIALS: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ARCHIVE_SEASON: ${{ inputs.season }}
         run: node archive_season.js
         working-directory: functions

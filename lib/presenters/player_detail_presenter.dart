@@ -12,13 +12,13 @@ class PlayerDetailPresenter extends _$PlayerDetailPresenter
   PlayerRepository get _repository => ref.read(playerRepositoryProvider);
 
   @override
-  Future<PlayerDetailState> build(String playerId) async {
+  Future<PlayerDetailState> build(String playerId, {String? season}) async {
     final records = await _getPlayerRecords(playerId);
     return PlayerDetailState(records: records);
   }
 
   Future<List<RecordModel>> _getPlayerRecords(String playerId) async {
-    final selectedSeason = ref.watch(selectedSeasonProvider);
+    final String selectedSeason = season ?? ref.watch(selectedSeasonProvider);
     final currentSeason = ref.read(currentSeasonProvider);
 
     if (currentSeason == selectedSeason) {
@@ -30,11 +30,20 @@ class PlayerDetailPresenter extends _$PlayerDetailPresenter
 
   @override
   Future<void> removePlayer(String playerId) async {
+    _requireCurrentSeason();
     await _repository.removePlayer(playerId);
   }
 
   @override
   Future<void> archivePlayer(String playerId) async {
+    _requireCurrentSeason();
     await _repository.archivePlayer(playerId);
+  }
+
+  void _requireCurrentSeason() {
+    final viewedSeason = season ?? ref.read(selectedSeasonProvider);
+    if (viewedSeason != ref.read(currentSeasonProvider)) {
+      throw StateError('과거 시즌은 조회만 할 수 있습니다.');
+    }
   }
 }

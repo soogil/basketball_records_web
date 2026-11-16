@@ -100,10 +100,12 @@ class PlayerTableRow extends ConsumerWidget {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       minTileHeight: 50,
-      onTap: () => context.pushNamed(AppPage.playerDetail.name, extra: {
-        'playerId': player.id,
-        'playerName': player.name,
-      }).then((refresh) {
+      onTap: () => context.pushNamed(
+        AppPage.playerDetail.name,
+        pathParameters: {'playerId': player.id},
+        queryParameters: {'name': player.name, 'season': '$selectedSeason'},
+      ).then((refresh) {
+        if (!context.mounted) return;
         if ((refresh as bool?) ?? false) {
           ref.invalidate(mainPresenterProvider);
         }
@@ -129,8 +131,8 @@ class PlayerTableRow extends ConsumerWidget {
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: BRColors.black,
-                              fontSize: 18.0.responsiveFontSize(context,
-                                  minFontSize: 13),
+                              fontSize: 18.0
+                                  .responsiveFontSize(context, minFontSize: 13),
                             ),
                           ),
                         ],

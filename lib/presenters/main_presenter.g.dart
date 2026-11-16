@@ -6,7 +6,7 @@ part of 'main_presenter.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$mainPresenterHash() => r'32876823d8532bf0d0170fb3b82ece387177e19e';
+String _$mainPresenterHash() => r'6b2257f1d231aeb17834b4aa38b431423368307f';
 
 /// See also [MainPresenter].
 @ProviderFor(MainPresenter)

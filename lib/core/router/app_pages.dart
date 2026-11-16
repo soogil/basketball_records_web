@@ -9,7 +9,7 @@ enum AppPage {
       case AppPage.main:
         return '/';
       case AppPage.playerDetail:
-        return '/playerDetail';
+        return '/playerDetail/:playerId';
       case AppPage.recordAdd:
         return '/recordAdd';
       // case AppPage.settings:

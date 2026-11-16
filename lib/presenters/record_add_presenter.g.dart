@@ -7,7 +7,7 @@ part of 'record_add_presenter.dart';
 // **************************************************************************
 
 String _$recordAddPresenterHash() =>
-    r'b5d308d6806c3f85452ef9a174b6822a001e898f';
+    r'cc4e51ca5c653fa06cba999d1716284523c03513';
 
 /// See also [RecordAddPresenter].
 @ProviderFor(RecordAddPresenter)

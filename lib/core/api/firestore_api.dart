@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:iggys_point/core/api/season_archive.dart';
 import 'package:iggys_point/models/player_model.dart';
 import 'package:iggys_point/models/record_model.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -8,9 +8,35 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'firestore_api.g.dart';
 
 class FireStoreApi {
-  FireStoreApi(this._firestore);
+  FireStoreApi(this._firestore, {DateTime Function()? now})
+      : _now = now ?? DateTime.now;
 
   final FirebaseFirestore _firestore;
+  final DateTime Function() _now;
+
+  Future<void> _requireWritableSeason(Transaction transaction) async {
+    final state = await transaction.get(_firestore.doc(seasonStatePath));
+    final data = state.data();
+    if (data?['archivingSeason'] != null) {
+      throw StateError('시즌 마감 중입니다. 완료 후 다시 시도하세요.');
+    }
+    if (data?['year'] != null && data!['year'] != _now().year.toString()) {
+      throw StateError('시즌 마감 처리 후 기록을 변경할 수 있습니다.');
+    }
+  }
+
+  void _validateRecordDate(String date) {
+    final parsed = DateTime.tryParse(date);
+    final now = _now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (parsed == null ||
+        !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) ||
+        parsed.year != now.year ||
+        parsed.toIso8601String().substring(0, 10) != date ||
+        parsed.isAfter(today)) {
+      throw StateError('현재 시즌의 오늘 이전 날짜만 변경할 수 있습니다.');
+    }
+  }
 
   // ─────────────────────────────────────────────
   // 선수 조회
@@ -31,7 +57,29 @@ class FireStoreApi {
 
   Future<List<String>> getSeasons() async {
     final snapshot = await _firestore.collection('seasons').get();
-    return snapshot.docs.map((doc) => doc.id).toList();
+    final seasons = snapshot.docs
+        .where((doc) =>
+            RegExp(r'^\d{4}$').hasMatch(doc.id) &&
+            doc.data()['archiveStatus'] != 'running')
+        .map((doc) => doc.id)
+        .toSet();
+    // 초기 버전은 부모 문서 없이 하위 컬렉션만 백업했다.
+    // 2024년부터 운영된 기존 기록도 쓰기 작업 없이 메뉴에서 발견한다.
+    await Future.wait([
+      for (var year = 2024; year < _now().year; year++)
+        if (!snapshot.docs.any((doc) => doc.id == '$year'))
+          Future<void>(() async {
+            final root = _firestore.collection('seasons').doc('$year');
+            final children = await Future.wait([
+              root.collection('players').limit(1).get(),
+              root.collection('playerRecords').limit(1).get(),
+            ]);
+            if (children.any((child) => child.docs.isNotEmpty)) {
+              seasons.add('$year');
+            }
+          }),
+    ]);
+    return seasons.toList()..sort((a, b) => b.compareTo(a));
   }
 
   // ─────────────────────────────────────────────
@@ -51,10 +99,8 @@ class FireStoreApi {
       throw Exception('이미 등록된 선수입니다: $name$hint');
     }
 
-    final batch = _firestore.batch();
     final playerRef = _firestore.collection('players').doc();
-    final recordsRef =
-        _firestore.collection('playerRecords').doc(playerRef.id);
+    final recordsRef = _firestore.collection('playerRecords').doc(playerRef.id);
 
     final player = PlayerModel(
       id: playerRef.id,
@@ -69,33 +115,38 @@ class FireStoreApi {
       status: 'active',
     );
 
-    batch.set(playerRef, player.toJson());
-    batch.set(recordsRef, {'records': []});
-    await batch.commit();
+    await _firestore.runTransaction((transaction) async {
+      await _requireWritableSeason(transaction);
+      transaction.set(playerRef, player.toJson());
+      transaction.set(recordsRef, {'records': []});
+    });
   }
 
   /// 선수 완전 삭제 (복구 불가)
   Future<void> removePlayer(String playerId) async {
-    final batch = _firestore.batch();
-    batch.delete(_firestore.collection('players').doc(playerId));
-    batch.delete(_firestore.collection('playerRecords').doc(playerId));
-    await batch.commit();
+    await _firestore.runTransaction((transaction) async {
+      await _requireWritableSeason(transaction);
+      transaction.delete(_firestore.collection('players').doc(playerId));
+      transaction.delete(_firestore.collection('playerRecords').doc(playerId));
+    });
   }
 
   /// 선수 비활성화 (휴면) - status: inactive
   Future<void> archivePlayer(String playerId) async {
-    await _firestore
-        .collection('players')
-        .doc(playerId)
-        .update({'status': 'inactive'});
+    await _setPlayerStatus(playerId, 'inactive');
   }
 
   /// 비활성 선수 복구 - status: active
   Future<void> restorePlayer(String playerId) async {
-    await _firestore
-        .collection('players')
-        .doc(playerId)
-        .update({'status': 'active'});
+    await _setPlayerStatus(playerId, 'active');
+  }
+
+  Future<void> _setPlayerStatus(String playerId, String status) async {
+    await _firestore.runTransaction((transaction) async {
+      await _requireWritableSeason(transaction);
+      transaction.update(
+          _firestore.collection('players').doc(playerId), {'status': status});
+    });
   }
 
   // ─────────────────────────────────────────────
@@ -128,122 +179,159 @@ class FireStoreApi {
   // 기록 저장 / 삭제
   // ─────────────────────────────────────────────
 
-  /// 선수별 기록 병렬 조회 후 batch 저장 (Future.wait으로 성능 최적화)
+  /// 현재 점수와 기록을 함께 읽고, 기존 기록과의 차이만 원자적으로 반영한다.
   Future<void> updatePlayerRecords(
     String recordDate,
-    List<PlayerGameInput> playerInputs,
-  ) async {
-    final batch = _firestore.batch();
-
-    final recordRefs = playerInputs
-        .map((p) => _firestore.collection('playerRecords').doc(p.playerId))
-        .toList();
-
-    final snapshots =
-        await Future.wait(recordRefs.map((ref) => ref.get()));
-
-    for (int i = 0; i < playerInputs.length; i++) {
-      final input = playerInputs[i];
-      final recordRef = recordRefs[i];
-      final playerRef =
-          _firestore.collection('players').doc(input.playerId);
-
-      final recordModel = RecordModel(
-        date: recordDate,
-        attendanceScore: input.attendanceScore,
-        winScore: input.winScore,
-        winningGames: input.winGames.toDouble(),
-        totalGames: input.totalGames,
-      );
-
-      List<dynamic> records = [];
-      final snapshot = snapshots[i];
-      if (snapshot.exists && snapshot.data() != null) {
-        records = List.from(snapshot.data()!['records'] ?? []);
-      }
-
-      final idx = records.indexWhere((r) => r['date'] == recordDate);
-      if (idx >= 0) {
-        records[idx] = recordModel.toJson();
-      } else {
-        records.add(recordModel.toJson());
-      }
-
-      batch.set(recordRef, {'records': records});
-      batch.update(playerRef, {
-        'totalScore': FieldValue.increment(input.attendanceScore + input.winScore),
-        'attendanceScore': FieldValue.increment(input.attendanceScore),
-        'winScore': FieldValue.increment(input.winScore),
-        'seasonTotalWins': FieldValue.increment(input.winGames),
-        'seasonTotalGames': FieldValue.increment(input.totalGames),
-        'accumulatedScore':
-            FieldValue.increment(input.attendanceScore + input.winScore),
-        'scoreAchieved': isMilestonePassed(
-          input.player.accumulatedScore,
-          input.player.accumulatedScore + input.attendanceScore + input.winScore,
-        ),
-      });
+    List<PlayerRecordInput> playerInputs, {
+    bool requireNewDate = false,
+  }) async {
+    _validateRecordDate(recordDate);
+    for (final input in playerInputs) {
+      input.validate();
+    }
+    if (playerInputs.isEmpty) return;
+    if (playerInputs.map((input) => input.playerId).toSet().length !=
+        playerInputs.length) {
+      throw ArgumentError('동일 선수의 기록이 중복 입력되었습니다.');
     }
 
-    try {
-      await batch.commit();
-    } catch (e) {
-      debugPrint('Batch update failed: $e');
-      rethrow;
-    }
+    // 트랜잭션 재시도 중 화면 입력이 바뀌어도 동일한 값으로 저장한다.
+    final newRecords = [
+      for (final input in playerInputs)
+        RecordModel(
+          date: recordDate,
+          attendanceScore: input.attendanceScore,
+          winScore: input.winScore,
+          winningGames: input.winGames.toDouble(),
+          totalGames: input.totalGames,
+        ).toJson(),
+    ];
+    final playerRefs = [
+      for (final input in playerInputs)
+        _firestore.collection('players').doc(input.playerId),
+    ];
+    final recordRefs = [
+      for (final input in playerInputs)
+        _firestore.collection('playerRecords').doc(input.playerId),
+    ];
+
+    await _firestore.runTransaction((transaction) async {
+      await _requireWritableSeason(transaction);
+      // Firestore 트랜잭션은 모든 읽기를 쓰기보다 먼저 수행해야 한다.
+      final snapshots = await Future.wait([
+        for (final reference in [...playerRefs, ...recordRefs])
+          transaction.get(reference),
+      ]);
+
+      if (requireNewDate) {
+        for (var i = 0; i < playerRefs.length; i++) {
+          final previous =
+              _recordsFromSnapshot(snapshots[playerRefs.length + i]);
+          if (previous.any((record) =>
+              record['date'] == recordDate &&
+              ['attendanceScore', 'winScore', 'winningGames', 'totalGames']
+                  .any((field) => (record[field] as num? ?? 0) != 0))) {
+            throw StateError('해당 날짜에 기록이 있습니다. 기록을 삭제한 뒤 저장하세요.');
+          }
+        }
+      }
+
+      for (var i = 0; i < playerRefs.length; i++) {
+        final player = snapshots[i];
+        if (!player.exists) {
+          throw StateError('선수를 찾을 수 없습니다: ${player.id}');
+        }
+        final previous = _recordsFromSnapshot(snapshots[playerRefs.length + i]);
+        final records = [
+          ...previous.where((record) => record['date'] != recordDate),
+          newRecords[i],
+        ];
+        _writeRecordChanges(
+            transaction, player, recordRefs[i], previous, records);
+      }
+    });
   }
 
   Future<void> removeRecordFromDate(String targetDate) async {
-    // players / playerRecords 병렬 조회
-    final [recordsSnapshot, playersSnapshot] = await Future.wait([
-      _firestore.collection('playerRecords').get(),
-      _firestore.collection('players').get(),
-    ]);
+    _validateRecordDate(targetDate);
+    final snapshot = await _firestore.collection('playerRecords').get();
+    if (snapshot.docs.isEmpty) return;
+    final recordRefs = snapshot.docs.map((doc) => doc.reference).toList();
+    final playerRefs = [
+      for (final reference in recordRefs)
+        _firestore.collection('players').doc(reference.id),
+    ];
 
-    // 현재 누적점수 맵 구성
-    final accumulatedMap = {
-      for (final doc in playersSnapshot.docs)
-        doc.id: (doc.data()['accumulatedScore'] as num? ?? 0).toInt()
-    };
+    await _firestore.runTransaction((transaction) async {
+      await _requireWritableSeason(transaction);
+      final snapshots = await Future.wait([
+        for (final reference in [...playerRefs, ...recordRefs])
+          transaction.get(reference),
+      ]);
 
-    final playersRef = _firestore.collection('players');
-    final batch = _firestore.batch();
+      for (var i = 0; i < recordRefs.length; i++) {
+        final previous = _recordsFromSnapshot(snapshots[playerRefs.length + i]);
+        final records =
+            previous.where((record) => record['date'] != targetDate).toList();
+        if (records.length == previous.length) continue;
 
-    for (final doc in recordsSnapshot.docs) {
-      final playerId = doc.id;
-      final records = List<dynamic>.from(doc.data()['records'] ?? []);
-      final toRemove =
-          records.where((r) => r['date'] == targetDate).toList();
-
-      records.removeWhere((r) => r['date'] == targetDate);
-      batch.set(doc.reference, {'records': records});
-
-      if (toRemove.isNotEmpty) {
-        final r = toRemove.first;
-        final removedScore =
-            (r['attendanceScore'] as num? ?? 0).toInt() +
-            (r['winScore'] as num? ?? 0).toInt();
-        final newAccumulated =
-            (accumulatedMap[playerId] ?? 0) - removedScore;
-
-        batch.update(playersRef.doc(playerId), {
-          'totalScore': FieldValue.increment(
-              -(r['attendanceScore'] ?? 0) - (r['winScore'] ?? 0)),
-          'attendanceScore':
-              FieldValue.increment(-(r['attendanceScore'] ?? 0)),
-          'winScore': FieldValue.increment(-(r['winScore'] ?? 0)),
-          'seasonTotalWins':
-              FieldValue.increment(-(r['winningGames'] ?? 0)),
-          'seasonTotalGames':
-              FieldValue.increment(-(r['totalGames'] ?? 0)),
-          'accumulatedScore': FieldValue.increment(-removedScore),
-          // 삭제 후 누적점수가 여전히 마일스톤(300) 이상이면 scoreAchieved 유지
-          'scoreAchieved': newAccumulated >= 300,
-        });
+        final player = snapshots[i];
+        if (player.exists) {
+          _writeRecordChanges(
+              transaction, player, recordRefs[i], previous, records);
+        } else {
+          transaction.set(
+              recordRefs[i], {'records': records}, SetOptions(merge: true));
+        }
       }
-    }
+    });
+  }
 
-    await batch.commit();
+  List<Map<String, dynamic>> _recordsFromSnapshot(
+      DocumentSnapshot<Map<String, dynamic>> snapshot) {
+    final records = snapshot.data()?['records'] as List? ?? [];
+    return records
+        .map((record) => Map<String, dynamic>.from(record as Map))
+        .toList();
+  }
+
+  void _writeRecordChanges(
+    Transaction transaction,
+    DocumentSnapshot<Map<String, dynamic>> player,
+    DocumentReference<Map<String, dynamic>> recordRef,
+    List<Map<String, dynamic>> previous,
+    List<Map<String, dynamic>> records,
+  ) {
+    num sum(List<Map<String, dynamic>> values, String field) => values
+        .fold<num>(0, (total, record) => total + (record[field] as num? ?? 0));
+    num delta(String field) => sum(records, field) - sum(previous, field);
+
+    final attendanceDelta = delta('attendanceScore').toInt();
+    final winDelta = delta('winScore').toInt();
+    final scoreDelta = attendanceDelta + winDelta;
+    final accumulatedScore =
+        (player.data()?['accumulatedScore'] as num? ?? 0).toInt() + scoreDelta;
+
+    transaction.set(recordRef, {'records': records}, SetOptions(merge: true));
+    transaction.update(player.reference, {
+      'totalScore': FieldValue.increment(scoreDelta),
+      'attendanceScore': FieldValue.increment(attendanceDelta),
+      'winScore': FieldValue.increment(winDelta),
+      'seasonTotalWins': FieldValue.increment(delta('winningGames')),
+      'seasonTotalGames': FieldValue.increment(delta('totalGames')),
+      'accumulatedScore': FieldValue.increment(scoreDelta),
+      'scoreAchieved': _latestRecordAchieved(records, accumulatedScore),
+    });
+  }
+
+  bool _latestRecordAchieved(
+      List<Map<String, dynamic>> records, int accumulatedScore) {
+    if (records.isEmpty) return false;
+    final latest = records.reduce((a, b) =>
+        (a['date'] as String).compareTo(b['date'] as String) >= 0 ? a : b);
+    final latestScore = (latest['attendanceScore'] as num? ?? 0).toInt() +
+        (latest['winScore'] as num? ?? 0).toInt();
+    return isMilestonePassed(accumulatedScore - latestScore, accumulatedScore);
   }
 
   Future<bool> hasAnyRealRecordOnDate(String date) async {
@@ -269,58 +357,8 @@ class FireStoreApi {
   // 시즌 아카이브
   // ─────────────────────────────────────────────
 
-  /// 시즌 종료 시 데이터를 seasons/{seasonName}/으로 백업하고 현재 점수 초기화.
-  /// players / playerRecords를 병렬 조회하여 성능 최적화.
-  Future<void> archiveAndResetSeason(String seasonName) async {
-    final [playersSnapshot, recordsSnapshot] = await Future.wait([
-      _firestore.collection('players').get(),
-      _firestore.collection('playerRecords').get(),
-    ]);
-
-    final batch = _firestore.batch();
-
-    for (final doc in playersSnapshot.docs) {
-      final playerId = doc.id;
-
-      batch.set(
-        _firestore
-            .collection('seasons')
-            .doc(seasonName)
-            .collection('players')
-            .doc(playerId),
-        doc.data(),
-      );
-
-      batch.update(_firestore.collection('players').doc(playerId), {
-        'totalScore': 0,
-        'attendanceScore': 0,
-        'winScore': 0,
-        'seasonTotalGames': 0,
-        'seasonTotalWins': 0.0,
-        'scoreAchieved': false,
-      });
-    }
-
-    for (final doc in recordsSnapshot.docs) {
-      final playerId = doc.id;
-
-      batch.set(
-        _firestore
-            .collection('seasons')
-            .doc(seasonName)
-            .collection('playerRecords')
-            .doc(playerId),
-        doc.data(),
-      );
-
-      batch.set(
-        _firestore.collection('playerRecords').doc(playerId),
-        {'records': []},
-      );
-    }
-
-    await batch.commit();
-  }
+  Future<void> archiveAndResetSeason(String seasonName) =>
+      SeasonArchive(_firestore, now: _now).run(seasonName);
 
   // ─────────────────────────────────────────────
   // 유틸

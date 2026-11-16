@@ -5,7 +5,7 @@ abstract class IRecordAddPresenter {
   Future<bool> hasAnyRealRecordOnDate(String date);
   Future<void> saveRecords(
     DateTime date,
-    List<TeamInput> teams,
+    List<PlayerRecordInput> playerInputs,
     List<PlayerModel> nonAttendants,
   );
   Future<bool> removeRecordFromDate(DateTime date);

@@ -16,7 +16,8 @@ abstract class PlayerRepository {
   Future<List<PlayerModel>> getPlayers();
   Future<List<PlayerModel>> getPlayersFromYear(String year);
   Future<void> updatePlayerRecords(
-      String recordDate, List<PlayerGameInput> playerInputs);
+      String recordDate, List<PlayerRecordInput> playerInputs,
+      {bool requireNewDate = false});
   Future<List<RecordModel>> getPlayerRecords(String playerId);
   Future<List<RecordModel>> getPlayerRecordsFromYear(
       String year, String playerId);
@@ -73,8 +74,10 @@ class PlayerRepositoryImpl implements PlayerRepository {
 
   @override
   Future<void> updatePlayerRecords(
-          String recordDate, List<PlayerGameInput> playerInputs) =>
-      _api.updatePlayerRecords(recordDate, playerInputs);
+          String recordDate, List<PlayerRecordInput> playerInputs,
+          {bool requireNewDate = false}) =>
+      _api.updatePlayerRecords(recordDate, playerInputs,
+          requireNewDate: requireNewDate);
 
   @override
   Future<List<RecordModel>> getPlayerRecords(String playerId) async {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:iggys_point/core/router/app_pages.dart';
@@ -26,6 +27,7 @@ class MainAppBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bool adminMode = ref.watch(mainAdminModeProvider);
     final String selectedSeason = ref.watch(selectedSeasonProvider);
+    final isCurrentSeason = ref.watch(isCurrentSeasonProvider);
 
     return SliverAppBar(
       toolbarHeight: 70,
@@ -77,25 +79,27 @@ class MainAppBar extends ConsumerWidget {
                     : const Icon(Icons.camera_alt, color: Colors.white),
                 onPressed: isCapturing ? null : () => onCapture(state),
               ),
-              ...[
+              if (isCurrentSeason) ...[
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: Colors.white)),
                   onPressed: () async {
                     final String? name = await _showPlayerNameDialog(context);
+                    if (!context.mounted) return;
                     if (!(name?.isNotEmpty ?? false)) return;
                     try {
                       final presenter =
                           ref.read(mainPresenterProvider.notifier);
                       await presenter.addPlayer(name!);
-                      ref.invalidate(mainPresenterProvider);
+                      if (context.mounted) {
+                        ref.invalidate(mainPresenterProvider);
+                      }
                     } catch (e) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(e
-                                .toString()
-                                .replaceFirst('Exception: ', '')),
+                            content: Text(
+                                e.toString().replaceFirst('Exception: ', '')),
                             backgroundColor: Colors.red,
                           ),
                         );
@@ -117,13 +121,14 @@ class MainAppBar extends ConsumerWidget {
                   style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: Colors.white)),
                   onPressed: () {
-                    final players =
-                        ref.read(mainPresenterProvider).value?.players ?? [];
-                    context.pushNamed(
+                    context
+                        .pushNamed(
                       AppPage.recordAdd.name,
-                      extra: players,
-                    ).then((_) {
-                      ref.invalidate(mainPresenterProvider);
+                    )
+                        .then((_) {
+                      if (context.mounted) {
+                        ref.invalidate(mainPresenterProvider);
+                      }
                     });
                   },
                   child: Text(
@@ -144,8 +149,11 @@ class MainAppBar extends ConsumerWidget {
                     showDialog(
                       context: context,
                       builder: (_) => InactivePlayersDialog(
-                        onRestored: () =>
-                            ref.invalidate(mainPresenterProvider),
+                        onRestored: () {
+                          if (context.mounted) {
+                            ref.invalidate(mainPresenterProvider);
+                          }
+                        },
                       ),
                     );
                   },
@@ -165,10 +173,10 @@ class MainAppBar extends ConsumerWidget {
   }
 
   Future<String?> _showPlayerNameDialog(BuildContext context) {
-    final controller = TextEditingController();
     return showDialog<String>(
       context: context,
-      builder: (context) {
+      builder: (context) => HookBuilder(builder: (context) {
+        final controller = useTextEditingController();
         return AlertDialog(
           title: const Text('선수 이름 입력'),
           content: TextField(
@@ -192,7 +200,7 @@ class MainAppBar extends ConsumerWidget {
             ),
           ],
         );
-      },
+      }),
     );
   }
 }

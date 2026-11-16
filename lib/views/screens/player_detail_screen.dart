@@ -21,13 +21,16 @@ class PlayerDetailScreen extends HookConsumerWidget {
     super.key,
     required this.playerId,
     required this.playerName,
+    this.season,
   });
 
   final String playerId;
   final String playerName;
+  final String? season;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isManaging = useState(false);
     bool handleKeyEvent(KeyEvent event) {
       if (event is KeyDownEvent &&
           HardwareKeyboard.instance.isControlPressed &&
@@ -45,21 +48,24 @@ class PlayerDetailScreen extends HookConsumerWidget {
     }, []);
 
     final presenterState =
-        ref.watch(playerDetailPresenterProvider(playerId));
+        ref.watch(playerDetailPresenterProvider(playerId, season: season));
 
     return Scaffold(
-      appBar: _appBar(context, ref),
+      appBar: _appBar(context, ref, isManaging),
       body: presenterState.when(
         data: (data) => _body(context, data, ref),
-        error: (_, e) => Text(e.toString()),
-        loading: () => Center(
-            child: CircularProgressIndicator(color: BRColors.greyDa)),
+        error: (error, _) => Center(child: Text('기록을 불러오지 못했습니다: $error')),
+        loading: () =>
+            Center(child: CircularProgressIndicator(color: BRColors.greyDa)),
       ),
     );
   }
 
-  PreferredSizeWidget _appBar(BuildContext context, WidgetRef ref) {
+  PreferredSizeWidget _appBar(
+      BuildContext context, WidgetRef ref, ValueNotifier<bool> isManaging) {
     final adminMode = ref.watch(_adminModeProvider);
+    final viewedSeason = season ?? ref.watch(selectedSeasonProvider);
+    final isCurrentSeason = viewedSeason == ref.watch(currentSeasonProvider);
 
     return AppBar(
       toolbarHeight: 70,
@@ -72,36 +78,51 @@ class PlayerDetailScreen extends HookConsumerWidget {
           color: BRColors.white,
         ),
       ),
-      actions: !adminMode
+      actions: !adminMode || !isCurrentSeason
           ? []
           : [
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: Colors.white)),
-                onPressed: () async {
-                  final _ArchiveAction? action =
-                      await _showArchivePlayerDialog(context);
+                onPressed: isManaging.value
+                    ? null
+                    : () async {
+                        isManaging.value = true;
+                        try {
+                          final _ArchiveAction? action =
+                              await _showArchivePlayerDialog(context);
 
-                  if (action == null) return;
+                          if (!context.mounted || action == null) return;
 
-                  final presenter = ref.read(
-                      playerDetailPresenterProvider(playerId).notifier);
+                          final presenter = ref.read(
+                              playerDetailPresenterProvider(playerId,
+                                      season: season)
+                                  .notifier);
 
-                  if (action == _ArchiveAction.archive) {
-                    await presenter.archivePlayer(playerId);
-                  } else if (action == _ArchiveAction.delete) {
-                    await presenter.removePlayer(playerId);
-                  }
+                          if (action == _ArchiveAction.archive) {
+                            await presenter.archivePlayer(playerId);
+                          } else if (action == _ArchiveAction.delete) {
+                            await presenter.removePlayer(playerId);
+                          }
 
-                  if (context.mounted) {
-                    Navigator.pop(context, true);
-                  }
-                },
+                          if (context.mounted) {
+                            Navigator.pop(context, true);
+                          }
+                        } catch (error) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                    content:
+                                        Text('선수 정보를 변경하지 못했습니다. 다시 시도하세요.')));
+                          }
+                        } finally {
+                          if (context.mounted) isManaging.value = false;
+                        }
+                      },
                 child: Text(
                   '선수 관리',
                   style: TextStyle(
-                    fontSize:
-                        15.0.responsiveFontSize(context, minFontSize: 12),
+                    fontSize: 15.0.responsiveFontSize(context, minFontSize: 12),
                     color: Colors.white,
                   ),
                 ),
@@ -134,8 +155,7 @@ class PlayerDetailScreen extends HookConsumerWidget {
               child: Text(
                 '취소',
                 style: TextStyle(
-                  fontSize:
-                      15.0.responsiveFontSize(context, minFontSize: 12),
+                  fontSize: 15.0.responsiveFontSize(context, minFontSize: 12),
                 ),
               ),
             ),
@@ -145,20 +165,17 @@ class PlayerDetailScreen extends HookConsumerWidget {
               child: Text(
                 '비활성화',
                 style: TextStyle(
-                  fontSize:
-                      15.0.responsiveFontSize(context, minFontSize: 12),
+                  fontSize: 15.0.responsiveFontSize(context, minFontSize: 12),
                   color: Colors.orange,
                 ),
               ),
             ),
             TextButton(
-              onPressed: () =>
-                  Navigator.of(context).pop(_ArchiveAction.delete),
+              onPressed: () => Navigator.of(context).pop(_ArchiveAction.delete),
               child: Text(
                 '완전 삭제',
                 style: TextStyle(
-                  fontSize:
-                      15.0.responsiveFontSize(context, minFontSize: 12),
+                  fontSize: 15.0.responsiveFontSize(context, minFontSize: 12),
                   color: Colors.red,
                 ),
               ),
@@ -170,7 +187,8 @@ class PlayerDetailScreen extends HookConsumerWidget {
   }
 
   Widget _body(BuildContext context, PlayerDetailState state, WidgetRef ref) {
-    final int selectedSeason = int.parse(ref.read(selectedSeasonProvider));
+    final int selectedSeason =
+        int.parse(season ?? ref.read(selectedSeasonProvider));
     final List<PlayerRecordColumn> columns = selectedSeason >= 2026
         ? PlayerRecordColumn.currentYearColumns
         : PlayerRecordColumn.allColumns;

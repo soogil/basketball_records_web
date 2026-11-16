@@ -3,13 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iggys_point/models/player_model.dart';
 import 'package:iggys_point/models/record_model.dart';
 import 'package:iggys_point/presenters/record_add_presenter.dart';
+import 'package:iggys_point/presenters/main_presenter.dart';
 import 'package:iggys_point/repositories/player_repository.dart';
 
 /// 테스트용 가짜 Repository — 실제 Firestore 호출 없이 동작 검증
 class FakePlayerRepository implements PlayerRepository {
   // 마지막으로 호출된 인수를 저장
   String? lastSavedDate;
-  List<PlayerGameInput>? lastSavedInputs;
+  List<PlayerRecordInput>? lastSavedInputs;
   String? lastRemovedDate;
   String? lastCheckedDate;
 
@@ -18,7 +19,8 @@ class FakePlayerRepository implements PlayerRepository {
 
   @override
   Future<void> updatePlayerRecords(
-      String recordDate, List<PlayerGameInput> playerInputs) async {
+      String recordDate, List<PlayerRecordInput> playerInputs,
+      {bool requireNewDate = false}) async {
     lastSavedDate = recordDate;
     lastSavedInputs = playerInputs;
   }
@@ -35,17 +37,30 @@ class FakePlayerRepository implements PlayerRepository {
   }
 
   // 아래는 이번 테스트에서 사용 안 함
-  @override Future<void> addPlayer(String name) async {}
-  @override Future<void> removePlayer(String playerId) async {}
-  @override Future<void> archivePlayer(String playerId) async {}
-  @override Future<void> restorePlayer(String playerId) async {}
-  @override Future<List<PlayerModel>> getInactivePlayers() async => [];
-  @override Future<List<String>> getSeasons() async => [];
-  @override Future<List<PlayerModel>> getPlayers() async => [];
-  @override Future<List<PlayerModel>> getPlayersFromYear(String year) async => [];
-  @override Future<List<RecordModel>> getPlayerRecords(String playerId) async => [];
-  @override Future<List<RecordModel>> getPlayerRecordsFromYear(String year, String playerId) async => [];
-  @override Future<void> archiveAndResetSeason(String seasonName) async {}
+  @override
+  Future<void> addPlayer(String name) async {}
+  @override
+  Future<void> removePlayer(String playerId) async {}
+  @override
+  Future<void> archivePlayer(String playerId) async {}
+  @override
+  Future<void> restorePlayer(String playerId) async {}
+  @override
+  Future<List<PlayerModel>> getInactivePlayers() async => [];
+  @override
+  Future<List<String>> getSeasons() async => [];
+  @override
+  Future<List<PlayerModel>> getPlayers() async => [];
+  @override
+  Future<List<PlayerModel>> getPlayersFromYear(String year) async => [];
+  @override
+  Future<List<RecordModel>> getPlayerRecords(String playerId) async => [];
+  @override
+  Future<List<RecordModel>> getPlayerRecordsFromYear(
+          String year, String playerId) async =>
+      [];
+  @override
+  Future<void> archiveAndResetSeason(String seasonName) async {}
 }
 
 PlayerModel _makeModel(String id, String name) => PlayerModel(
@@ -69,6 +84,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         playerRepositoryProvider.overrideWith((_) => fakeRepo),
+        currentSeasonProvider.overrideWith((_) => '2025'),
       ],
     );
   });
@@ -107,16 +123,19 @@ void main() {
       final input2 = PlayerGameInput(player: p2, attendanceScore: 15);
       final input3 = PlayerGameInput(player: p3, attendanceScore: 10);
 
-      final teams = [
-        TeamInput(teamName: '팀 1', players: [input1, input2]),
-        TeamInput(teamName: '팀 2', players: [input3]),
+      final inputs = [
+        input1.toRecordInput(),
+        input2.toRecordInput(),
+        input3.toRecordInput()
       ];
+      addTearDown(input1.dispose);
+      addTearDown(input2.dispose);
+      addTearDown(input3.dispose);
 
-      await presenter.saveRecords(DateTime(2025, 6, 1), teams, []);
+      await presenter.saveRecords(DateTime(2025, 6, 1), inputs, []);
 
       expect(fakeRepo.lastSavedInputs!.length, 3);
-      expect(
-          fakeRepo.lastSavedInputs!.map((e) => e.playerId).toList(),
+      expect(fakeRepo.lastSavedInputs!.map((e) => e.playerId).toList(),
           containsAll(['p1', 'p2', 'p3']));
     });
 
@@ -128,8 +147,8 @@ void main() {
 
       await presenter.saveRecords(
         DateTime(2025, 6, 1),
-        [],                        // 팀 없음
-        [absent1, absent2],        // 결석 선수 2명
+        [], // 팀 없음
+        [absent1, absent2], // 결석 선수 2명
       );
 
       expect(fakeRepo.lastSavedInputs!.length, 2);
@@ -145,20 +164,21 @@ void main() {
       final absent = _makeModel('p2', 'Absent');
 
       final teamInput = PlayerGameInput(player: active, attendanceScore: 15);
-      final teams = [TeamInput(teamName: '팀 1', players: [teamInput])];
+      final inputs = [teamInput.toRecordInput()];
+      addTearDown(teamInput.dispose);
 
       await presenter.saveRecords(
         DateTime(2025, 6, 1),
-        teams,
+        inputs,
         [absent],
       );
 
       expect(fakeRepo.lastSavedInputs!.length, 2);
 
-      final activeResult = fakeRepo.lastSavedInputs!
-          .firstWhere((e) => e.playerId == 'p1');
-      final absentResult = fakeRepo.lastSavedInputs!
-          .firstWhere((e) => e.playerId == 'p2');
+      final activeResult =
+          fakeRepo.lastSavedInputs!.firstWhere((e) => e.playerId == 'p1');
+      final absentResult =
+          fakeRepo.lastSavedInputs!.firstWhere((e) => e.playerId == 'p2');
 
       expect(activeResult.attendanceScore, 15);
       expect(absentResult.attendanceScore, 0);
@@ -177,8 +197,7 @@ void main() {
     test('정상 삭제 시 true를 반환한다', () async {
       final presenter = container.read(recordAddPresenterProvider.notifier);
 
-      final result =
-          await presenter.removeRecordFromDate(DateTime(2025, 6, 1));
+      final result = await presenter.removeRecordFromDate(DateTime(2025, 6, 1));
 
       expect(result, true);
     });
@@ -188,13 +207,12 @@ void main() {
       final failRepo = _FailingRemoveRepository();
       final failContainer = ProviderContainer(overrides: [
         playerRepositoryProvider.overrideWith((_) => failRepo),
+        currentSeasonProvider.overrideWith((_) => '2025'),
       ]);
       addTearDown(failContainer.dispose);
 
-      final presenter =
-          failContainer.read(recordAddPresenterProvider.notifier);
-      final result =
-          await presenter.removeRecordFromDate(DateTime(2025, 6, 1));
+      final presenter = failContainer.read(recordAddPresenterProvider.notifier);
+      final result = await presenter.removeRecordFromDate(DateTime(2025, 6, 1));
 
       expect(result, false);
     });
@@ -205,8 +223,7 @@ void main() {
       fakeRepo.hasRecord = true;
       final presenter = container.read(recordAddPresenterProvider.notifier);
 
-      final result =
-          await presenter.hasAnyRealRecordOnDate('2025-06-01');
+      final result = await presenter.hasAnyRealRecordOnDate('2025-06-01');
 
       expect(result, true);
       expect(fakeRepo.lastCheckedDate, '2025-06-01');
@@ -216,8 +233,7 @@ void main() {
       fakeRepo.hasRecord = false;
       final presenter = container.read(recordAddPresenterProvider.notifier);
 
-      final result =
-          await presenter.hasAnyRealRecordOnDate('2025-06-01');
+      final result = await presenter.hasAnyRealRecordOnDate('2025-06-01');
 
       expect(result, false);
     });

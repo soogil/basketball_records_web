@@ -1,5 +1,5 @@
-import 'dart:js_interop';
 import 'dart:ui' as ui;
+import 'package:iggys_point/core/platform/browser.dart' as browser;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:iggys_point/presenters/contracts/main_contract.dart';
@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_sticky_header/flutter_sticky_header.dart';
-import 'package:web/web.dart' as web;
 
 import 'package:iggys_point/views/widgets/main_app_bar.dart';
 import 'package:iggys_point/views/widgets/player_table_row.dart';
@@ -27,6 +26,8 @@ class MainScreen extends HookConsumerWidget {
     final captureState = useState<MainState?>(null);
 
     Future<void> captureFullList(MainState state) async {
+      if (isCapturingState.value) return;
+      final filename = '이기스포인트_${ref.read(selectedSeasonProvider)}.png';
       isCapturingState.value = true;
       captureState.value = state;
 
@@ -34,33 +35,31 @@ class MainScreen extends HookConsumerWidget {
       await Future.delayed(const Duration(milliseconds: 80));
 
       try {
+        if (!context.mounted) return;
         final boundary = captureKey.currentContext?.findRenderObject()
             as RenderRepaintBoundary?;
         if (boundary == null) return;
 
         final image = await boundary.toImage(pixelRatio: 2.0);
-        final byteData =
-            await image.toByteData(format: ui.ImageByteFormat.png);
-        if (byteData == null) return;
-
-        final bytes = Uint8List.view(byteData.buffer);
-        final blob = web.Blob(
-          [bytes.toJS].toJS,
-          web.BlobPropertyBag(type: 'image/png'),
-        );
-        final url = web.URL.createObjectURL(blob);
-        final anchor =
-            web.document.createElement('a') as web.HTMLAnchorElement;
-        anchor.href = url;
-        anchor.download =
-            '이기스포인트_${ref.read(selectedSeasonProvider)}.png';
-        web.document.body!.append(anchor);
-        anchor.click();
-        anchor.remove();
-        web.URL.revokeObjectURL(url);
+        try {
+          final byteData =
+              await image.toByteData(format: ui.ImageByteFormat.png);
+          if (byteData != null && context.mounted) {
+            browser.downloadPng(byteData.buffer.asUint8List(), filename);
+          }
+        } finally {
+          image.dispose();
+        }
+      } catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('이미지 저장에 실패했습니다. 다시 시도하세요.')));
+        }
       } finally {
-        isCapturingState.value = false;
-        captureState.value = null;
+        if (context.mounted) {
+          isCapturingState.value = false;
+          captureState.value = null;
+        }
       }
     }
 
@@ -81,14 +80,8 @@ class MainScreen extends HookConsumerWidget {
     }, []);
 
     Future<void> deleteAllCookies() async {
-      final cookies = web.document.cookie.split(';');
-      for (var cookie in cookies) {
-        final eqPos = cookie.indexOf('=');
-        final name = eqPos > -1 ? cookie.substring(0, eqPos) : cookie;
-        web.document.cookie =
-            '$name=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
-      }
-      web.window.location.reload();
+      browser.reloadClearingCookies();
+      ref.invalidate(mainPresenterProvider);
     }
 
     final presenterState = ref.watch(mainPresenterProvider);
@@ -116,18 +109,16 @@ class MainScreen extends HookConsumerWidget {
                         state.players
                             .asMap()
                             .entries
-                            .map((e) => PlayerTableRow(
-                                player: e.value, index: e.key))
+                            .map((e) =>
+                                PlayerTableRow(player: e.value, index: e.key))
                             .toList(),
                       ),
                     ),
                   ),
                 ],
               ),
-              loading: () =>
-                  const Center(child: CircularProgressIndicator()),
-              error: (error, stack) =>
-                  Center(child: Text('에러 발생: $error')),
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, stack) => Center(child: Text('에러 발생: $error')),
             ),
           ),
           if (isCapturingState.value && captureState.value != null)
@@ -144,8 +135,8 @@ class MainScreen extends HookConsumerWidget {
                     children: [
                       const PlayerTableHeader(),
                       ...captureState.value!.players.asMap().entries.map(
-                            (e) => PlayerTableRow(
-                                player: e.value, index: e.key),
+                            (e) =>
+                                PlayerTableRow(player: e.value, index: e.key),
                           ),
                     ],
                   ),
