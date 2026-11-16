@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:iggys_point/core/theme/br_color.dart';
-import 'package:iggys_point/core/utils.dart';
+import 'package:iggys_point/core/util/utils.dart';
 import 'package:iggys_point/models/record_model.dart';
 
 class RecordTableHeader extends StatelessWidget {

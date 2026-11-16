@@ -1,7 +1,7 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:iggys_point/core/theme/br_color.dart';
-import 'package:iggys_point/core/utils.dart';
+import 'package:iggys_point/core/util/utils.dart';
 import 'package:iggys_point/models/record_model.dart';
 import 'package:iggys_point/presenters/contracts/player_detail_contract.dart';
 import 'package:iggys_point/presenters/main_presenter.dart';

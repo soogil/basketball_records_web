@@ -3,7 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:iggys_point/core/router/app_pages.dart';
 import 'package:iggys_point/core/theme/br_color.dart';
-import 'package:iggys_point/core/utils.dart';
+import 'package:iggys_point/core/util/utils.dart';
 import 'package:iggys_point/models/player_model.dart';
 import 'package:iggys_point/presenters/main_presenter.dart';
 import 'package:iggys_point/views/widgets/player_table_cells.dart';

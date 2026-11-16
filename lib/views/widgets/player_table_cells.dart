@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:iggys_point/core/theme/br_color.dart';
-import 'package:iggys_point/core/utils.dart';
+import 'package:iggys_point/core/util/utils.dart';
 import 'package:iggys_point/models/player_model.dart';
 
 enum ScoreDisplayMode { tierBadge, progressBar }
