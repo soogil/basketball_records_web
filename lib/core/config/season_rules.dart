@@ -8,6 +8,13 @@ const int attendanceOnlySince = 2026;
 bool isAttendanceOnlySeason(String season) =>
     (int.tryParse(season) ?? 0) >= attendanceOnlySince;
 
+/// 이 시즌부터 메인 순위표 이름 옆에 연속 출석·복귀 표시를 보여준다.
+const int attendanceBadgesSince = 2027;
+
+/// 연속 출석·복귀 표시를 보여주는 시즌인지.
+bool showsAttendanceBadges(String season) =>
+    (int.tryParse(season) ?? 0) >= attendanceBadgesSince;
+
 /// 한국 시간 기준 현재 시각.
 /// 시즌 마감(매년 1월 1일 00:00 KST)과 같은 기준으로 연도와 날짜를 판단한다.
 DateTime koreaNow() {

@@ -21,6 +21,13 @@ PlayerModel stats(String id,
       scoreAchieved: false,
     );
 
+RecordModel day0(String date, int attendance) => RecordModel(
+    date: date,
+    attendanceScore: attendance,
+    totalGames: 0,
+    winningGames: 0,
+    winScore: 0);
+
 void main() {
   late ReviewRepository repo;
   late ProviderContainer container;
@@ -88,7 +95,7 @@ void main() {
     expect(state().sortColumn, PlayerColumn.attendanceScore);
   });
 
-  test('현재 시즌은 선수별 연속 출석 요약을 함께 준다', () async {
+  test('2027 시즌부터 현재 시즌은 선수별 연속 출석 요약을 함께 준다', () async {
     RecordModel day(String date, int attendance) => RecordModel(
         date: date,
         attendanceScore: attendance,
@@ -96,14 +103,30 @@ void main() {
         winningGames: 0,
         winScore: 0);
     repo.allRecords = {
-      '가': [day('2026-01-03', 15), day('2026-01-10', 15)],
-      '나': [day('2026-01-03', 15), day('2026-01-10', 0)],
+      '가': [day('2027-01-02', 15), day('2027-01-09', 15)],
+      '나': [day('2027-01-02', 15), day('2027-01-09', 0)],
     };
-    await load();
-    final summaries = state().summaries;
+    final container2027 = ProviderContainer(overrides: [
+      playerRepositoryProvider.overrideWith((ref) => repo),
+      currentSeasonProvider.overrideWith((ref) => '2027'),
+    ]);
+    addTearDown(container2027.dispose);
+    final subscription =
+        container2027.listen(mainPresenterProvider, (_, __) {});
+    addTearDown(subscription.close);
+    final summaries =
+        (await container2027.read(mainPresenterProvider.future)).summaries;
     expect(summaries['가']!.currentStreak, 2);
     expect(summaries['나']!.currentStreak, 0);
     expect(summaries['다']!.currentStreak, 0);
+  });
+
+  test('2026 시즌은 연속 출석 요약을 만들지 않는다', () async {
+    repo.allRecords = {
+      '가': [day0('2026-01-03', 15), day0('2026-01-10', 15)],
+    };
+    await load();
+    expect(state().summaries, isEmpty);
   });
 
   test('지난 시즌은 요약을 만들지 않는다', () async {

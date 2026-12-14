@@ -17,7 +17,8 @@ class MainPresenter extends _$MainPresenter implements IMainPresenter {
     final selectedSeason = ref.watch(selectedSeasonProvider);
     final seasons = await _getSeasons();
     final players = await _fetchPlayers(selectedSeason);
-    final summaries = selectedSeason == ref.read(currentSeasonProvider)
+    final summaries = selectedSeason == ref.read(currentSeasonProvider) &&
+            showsAttendanceBadges(selectedSeason)
         ? await _summaries(players)
         : const <String, AttendanceSummary>{};
     final column = isAttendanceOnlySeason(selectedSeason)
