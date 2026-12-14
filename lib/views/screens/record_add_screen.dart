@@ -466,7 +466,7 @@ class RecordAddScreen extends HookConsumerWidget {
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
           text: '기록 확인 중',
-          color: Colors.black54,
+          color: BRColors.inkMuted,
         );
       } else if (lookup.hasError) {
         status = const _StatusPill(
@@ -504,7 +504,7 @@ class RecordAddScreen extends HookConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(Icons.calendar_today,
-                        size: 18, color: BRColors.greenB2),
+                        size: 18, color: BRColors.accent),
                     const SizedBox(width: 8),
                     Text(
                       selectedDate.value == null
@@ -513,7 +513,7 @@ class RecordAddScreen extends HookConsumerWidget {
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: BRColors.black,
+                        color: BRColors.ink,
                       ),
                     ),
                   ],
@@ -527,13 +527,17 @@ class RecordAddScreen extends HookConsumerWidget {
       );
     }
 
+    final showWinScore =
+        !isAttendanceOnlySeason(ref.read(currentSeasonProvider));
+    final cardMinWidth = teamCardMinWidth(showWinScore: showWinScore);
+
     Widget buildTeamGrid() {
       return LayoutBuilder(
         builder: (context, constraints) {
           const spacing = 12.0;
           // 카드가 표 형태를 유지할 수 있는 만큼만 한 줄에 배치한다.
           final fit =
-              ((constraints.maxWidth + spacing) / (kTeamCardMinWidth + spacing))
+              ((constraints.maxWidth + spacing) / (cardMinWidth + spacing))
                   .floor();
           final columns = fit.clamp(1, teams.value.length);
           final fullWidth =
@@ -562,8 +566,7 @@ class RecordAddScreen extends HookConsumerWidget {
                     onRemovePlayer: (p) => removePlayerFromTeam(p, i),
                     onMovePlayer: (p, to) => movePlayerBetweenTeams(p, i, to),
                     onAttendanceChanged: () => teams.value = [...teams.value],
-                    showWinScore: !isAttendanceOnlySeason(
-                        ref.read(currentSeasonProvider)),
+                    showWinScore: showWinScore,
                   ),
                 ),
             ],
@@ -579,30 +582,13 @@ class RecordAddScreen extends HookConsumerWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           for (int i = 0; i < teams.value.length; i++)
-            ChoiceChip(
-              label: Text('팀 ${i + 1}'),
+            _PanelButton(
+              label: '팀 ${i + 1}',
               selected: selectedTeam.value == i,
-              showCheckmark: false,
-              selectedColor: BRColors.greenB2,
-              backgroundColor: BRColors.white,
-              side: const BorderSide(color: BRColors.greyDa),
-              labelStyle: TextStyle(
-                fontWeight: FontWeight.bold,
-                color:
-                    selectedTeam.value == i ? BRColors.white : BRColors.black,
-              ),
-              visualDensity: VisualDensity.compact,
-              onSelected: (_) => selectedTeam.value = i,
+              onTap: () => selectedTeam.value = i,
             ),
           if (teams.value.length < 3)
-            ActionChip(
-              avatar: const Icon(Icons.add, size: 16),
-              label: const Text('팀 추가'),
-              backgroundColor: BRColors.white,
-              side: const BorderSide(color: BRColors.greyDa),
-              visualDensity: VisualDensity.compact,
-              onPressed: addTeam,
-            ),
+            _PanelButton(label: '팀 추가', icon: Icons.add, onTap: addTeam),
         ],
       );
     }
@@ -613,7 +599,7 @@ class RecordAddScreen extends HookConsumerWidget {
           padding: EdgeInsets.symmetric(vertical: 16),
           child: Center(
             child: Text('추가할 선수가 없습니다.',
-                maxLines: 1, style: TextStyle(color: Colors.black45)),
+                maxLines: 1, style: TextStyle(color: BRColors.inkMuted)),
           ),
         );
       }
@@ -623,12 +609,19 @@ class RecordAddScreen extends HookConsumerWidget {
         children: [
           for (final (index, player) in filteredPlayers.indexed)
             ActionChip(
+              // 검색 중 첫 번째 결과는 Enter로 추가되므로 강조한다.
               backgroundColor: index == 0 && playerQuery.value.isNotEmpty
-                  ? BRColors.greenCf
+                  ? BRColors.accent.withValues(alpha: 0.12)
                   : BRColors.white,
-              side: const BorderSide(color: BRColors.greyDa),
+              side: BorderSide(
+                  color: index == 0 && playerQuery.value.isNotEmpty
+                      ? BRColors.accent
+                      : BRColors.tableLine),
               visualDensity: VisualDensity.compact,
-              label: Text(player.name, maxLines: 1, softWrap: false),
+              label: Text(player.name,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: const TextStyle(color: BRColors.ink)),
               onPressed: () => movePlayerToTeam(player),
             ),
         ],
@@ -640,8 +633,8 @@ class RecordAddScreen extends HookConsumerWidget {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: BRColors.whiteE8,
-          border: Border.all(color: BRColors.greyDa),
+          color: BRColors.tableHeaderBg.withValues(alpha: 0.5),
+          border: Border.all(color: BRColors.tableLine),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Column(
@@ -660,11 +653,10 @@ class RecordAddScreen extends HookConsumerWidget {
                 hintText: '이름·초성 검색',
                 hintMaxLines: 1,
                 isDense: true,
-                prefixIcon: const Icon(Icons.search),
+                prefixIcon: const Icon(Icons.search, color: BRColors.inkMuted),
                 suffixIcon: playerQuery.value.isEmpty
                     ? null
                     : IconButton(
-                        tooltip: '검색어 지우기',
                         icon: const Icon(Icons.clear, size: 18),
                         onPressed: playerSearchController.clear,
                       ),
@@ -672,11 +664,16 @@ class RecordAddScreen extends HookConsumerWidget {
                 fillColor: BRColors.white,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: BRColors.greyDa),
+                  borderSide: const BorderSide(color: BRColors.tableLine),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: BRColors.greyDa),
+                  borderSide: const BorderSide(color: BRColors.tableLine),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide:
+                      const BorderSide(color: BRColors.accent, width: 2),
                 ),
               ),
             ),
@@ -718,9 +715,10 @@ class RecordAddScreen extends HookConsumerWidget {
               height: 48,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: BRColors.greenB2,
+                  backgroundColor: BRColors.accent,
                   foregroundColor: BRColors.white,
-                  disabledBackgroundColor: BRColors.greyDa,
+                  disabledBackgroundColor: BRColors.tableHeaderBg,
+                  disabledForegroundColor: BRColors.inkMuted,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8)),
                 ),
@@ -758,7 +756,6 @@ class RecordAddScreen extends HookConsumerWidget {
         titleSpacing: 0,
         automaticallyImplyLeading: false,
         leading: IconButton(
-          tooltip: '뒤로',
           icon: const Icon(Icons.arrow_back),
           onPressed: isBusy.value ? null : leave,
         ),
@@ -807,8 +804,8 @@ class RecordAddScreen extends HookConsumerWidget {
             final panelWidth = constraints.maxWidth >= 1280 ? 300.0 : 280.0;
             final padding = constraints.maxWidth >= 1000 ? 16.0 : 12.0;
             // 팀 카드 한 장과 오른쪽 패널이 나란히 들어갈 때만 좌우 배치한다.
-            final isWide = constraints.maxWidth >=
-                kTeamCardMinWidth + panelWidth + padding * 3;
+            final isWide =
+                constraints.maxWidth >= cardMinWidth + panelWidth + padding * 3;
             final teamArea = SingleChildScrollView(
               padding: EdgeInsets.all(padding),
               child: buildTeamGrid(),
@@ -881,6 +878,63 @@ class _StatusPill extends StatelessWidget {
               style: TextStyle(
                   fontSize: 13, fontWeight: FontWeight.bold, color: color)),
         ],
+      ),
+    );
+  }
+}
+
+/// 오른쪽 패널의 팀 선택·팀 추가 버튼.
+/// 칩 위젯은 자체 배경·상태 레이어 때문에 색 배경 위 글자가 흐려 보일 수 있어
+/// 배경색과 글자만 그리는 단순한 버튼으로 만든다.
+class _PanelButton extends StatelessWidget {
+  const _PanelButton({
+    required this.label,
+    required this.onTap,
+    this.selected = false,
+    this.icon,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool selected;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    // 선택 여부는 테두리로만 보여주고 글자는 검정으로 쓴다.
+    final foreground = icon != null ? BRColors.accent : BRColors.black;
+    return Material(
+      color: BRColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: selected
+            ? const BorderSide(color: BRColors.accent, width: 2)
+            : const BorderSide(color: BRColors.tableLine),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 16, color: foreground),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.2,
+                  fontWeight: FontWeight.bold,
+                  color: foreground,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

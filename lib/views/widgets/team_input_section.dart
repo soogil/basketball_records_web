@@ -5,7 +5,9 @@ import 'package:iggys_point/views/widgets/compact_number_field.dart';
 
 /// 팀 카드가 한 줄 표 형태를 유지할 수 있는 최소 폭.
 /// 화면은 이 값을 기준으로 한 줄에 놓을 팀 카드 수를 정한다.
-const double kTeamCardMinWidth = _TeamTableRow.minWidth + 42;
+/// 승점 칸이 없는 시즌은 그만큼 좁아도 된다.
+double teamCardMinWidth({required bool showWinScore}) =>
+    _TeamTableRow.minWidthFor(showWinScore: showWinScore) + 42;
 
 /// 넓은 화면에서 이름과 입력칸 사이가 지나치게 벌어지지 않도록 하는 최대 폭.
 const double kTeamCardMaxWidth = 480;
@@ -54,22 +56,30 @@ class TeamInputSection extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFEFF5F7) : BRColors.whiteE8,
+          color: BRColors.white,
           borderRadius: borderRadius,
           border: Border.all(
-            color: isSelected ? BRColors.greenB2 : BRColors.greyDa,
+            color: isSelected ? BRColors.accent : BRColors.tableLine,
             width: isSelected ? 2 : 1,
           ),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: BRColors.accent.withValues(alpha: 0.12),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
         ),
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         child: LayoutBuilder(builder: (context, constraints) {
           // 이름 칸이 최소 폭을 확보하지 못하면 두 줄 배치로 바꾼다.
-          final isNarrow = constraints.maxWidth < _TeamTableRow.minWidth + 14;
+          final isNarrow = constraints.maxWidth <
+              _TeamTableRow.minWidthFor(showWinScore: showWinScore) + 14;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _header(),
-              const SizedBox(height: 10),
               if (!isNarrow) ...[
                 Padding(
                   padding: _rowInset,
@@ -93,7 +103,8 @@ class TeamInputSection extends StatelessWidget {
                   child: _OneLine(
                     isSelected ? '선수 목록에서 이름을 누르세요' : '눌러서 이 팀에 추가',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.black45, fontSize: 13),
+                    style:
+                        const TextStyle(color: BRColors.inkMuted, fontSize: 13),
                   ),
                 )
               else
@@ -123,49 +134,27 @@ class TeamInputSection extends StatelessWidget {
     );
   }
 
-  Widget _header() {
-    return Row(
-      children: [
-        Container(
-          height: 28,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: isSelected ? BRColors.greenB2 : BRColors.greyDa,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text(
-            '팀 ${teamIndex + 1}',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: isSelected ? BRColors.white : BRColors.black,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: isSelected
-              ? const _OneLine(
-                  '추가 대상',
-                  textAlign: TextAlign.end,
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: BRColors.greenB2,
-                      fontWeight: FontWeight.bold),
-                )
-              : const SizedBox(),
-        ),
-        if (showDeleteButton)
-          IconButton(
-            tooltip: '팀 삭제',
-            icon: const Icon(Icons.delete_outline, size: 20),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            onPressed: onRemoveTeam,
-          ),
-      ],
+  /// 팀 이름 표시. 팀 일괄 입력 행의 이름 칸에 놓인다.
+  Widget _teamLabel() {
+    return _OneLine(
+      '팀 ${teamIndex + 1}',
+      style: const TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.bold,
+        color: BRColors.black,
+      ),
     );
   }
+
+  Widget? _deleteButton() => !showDeleteButton
+      ? null
+      : IconButton(
+          icon: const Icon(Icons.delete_outline,
+              size: 20, color: BRColors.inkMuted),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+          onPressed: onRemoveTeam,
+        );
 
   Widget _teamValuesRow(bool isNarrow) {
     final games = CompactNumberField(
@@ -183,29 +172,31 @@ class TeamInputSection extends StatelessWidget {
             onFocus: onTap,
             fillColor: const Color(0xFFFFFBEA))
         : null;
-    const label = _OneLine(
-      '팀 전체',
-      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-    );
+    final label = _teamLabel();
 
     if (isNarrow) {
       return _NarrowValues(
-          label: label, games: games, wins: wins, score: score);
+        label: Row(children: [
+          Expanded(child: label),
+          if (_deleteButton() case final delete?) delete,
+        ]),
+        games: games,
+        wins: wins,
+        score: score,
+      );
     }
     return _TeamTableRow(
-      name: const Tooltip(
-        message:
-            '입력하면 이 팀의 참석·조퇴 선수에게 같은 값이 들어갑니다.\n선수 이름을 누르면 다른 팀으로 옮길 수 있습니다.',
-        child: label,
-      ),
+      name: label,
       games: games,
       wins: wins,
       score: score,
+      trailing: _deleteButton(),
     );
   }
 }
 
-const _columnLabelStyle = TextStyle(fontSize: 12, color: Colors.black54);
+const _columnLabelStyle = TextStyle(
+    fontSize: 12, fontWeight: FontWeight.w600, color: BRColors.inkMuted);
 
 /// 선수 행 컨테이너의 안쪽 여백(테두리 포함)과 열을 맞추기 위한 여백.
 const _rowInset = EdgeInsets.fromLTRB(11, 0, 3, 0);
@@ -234,12 +225,13 @@ class _TeamTableRow extends StatelessWidget {
   static const _gap = 4.0;
   static const _minNameWidth = 64.0;
 
-  /// 이름 칸 최소 폭을 포함한 한 줄 배치의 최소 폭.
-  static const minWidth = _minNameWidth +
+  /// 이름 칸 최소 폭을 포함한 한 줄 배치의 최소 폭. 승점 칸이 없으면 그만큼 좁다.
+  static double minWidthFor({required bool showWinScore}) =>
+      _minNameWidth +
       _attendanceWidth +
-      _valueWidth * 3 +
+      _valueWidth * (showWinScore ? 3 : 2) +
       _trailingWidth +
-      _gap * 5;
+      _gap * (showWinScore ? 5 : 4);
 
   final Widget name;
   final Widget? attendance;
@@ -418,7 +410,7 @@ class PlayerGameInputRow extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontWeight: FontWeight.bold,
-            color: isNoShow ? Colors.black38 : BRColors.black,
+            color: isNoShow ? BRColors.inkMuted : BRColors.ink,
             decoration: isNoShow ? TextDecoration.lineThrough : null,
           ),
         );
@@ -443,12 +435,11 @@ class PlayerGameInputRow extends StatelessWidget {
                 child: Row(children: [
                   Flexible(child: nameText),
                   const Icon(Icons.arrow_drop_down,
-                      size: 18, color: Colors.black38),
+                      size: 18, color: BRColors.inkMuted),
                 ]),
               );
         final remove = IconButton(
-          tooltip: '팀에서 빼기',
-          icon: const Icon(Icons.close, size: 18),
+          icon: const Icon(Icons.close, size: 18, color: BRColors.inkMuted),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
           onPressed: onRemove,
@@ -485,7 +476,7 @@ class PlayerGameInputRow extends StatelessWidget {
           decoration: BoxDecoration(
             color: BRColors.white,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Colors.black12),
+            border: Border.all(color: BRColors.tableLine),
           ),
           child: row,
         );

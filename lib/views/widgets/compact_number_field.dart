@@ -67,7 +67,7 @@ class _CompactNumberFieldState extends State<CompactNumberField> {
       style: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w600,
-        color: widget.enabled ? BRColors.black : Colors.black38,
+        color: widget.enabled ? BRColors.ink : BRColors.inkMuted,
       ),
       keyboardType: TextInputType.numberWithOptions(decimal: widget.decimal),
       inputFormatters: [
@@ -80,13 +80,13 @@ class _CompactNumberFieldState extends State<CompactNumberField> {
         hintText: widget.hintText,
         contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
         filled: true,
-        fillColor: widget.enabled ? widget.fillColor : BRColors.whiteE8,
-        enabledBorder: border(hasError ? Colors.red : Colors.black26),
-        disabledBorder: border(Colors.black12),
-        focusedBorder: border(hasError ? Colors.red : BRColors.greenB2, 2),
+        fillColor: widget.enabled ? widget.fillColor : BRColors.tableHeaderBg,
+        enabledBorder: border(hasError ? Colors.red : const Color(0xFFD5DADD)),
+        disabledBorder: border(BRColors.tableLine),
+        focusedBorder: border(hasError ? Colors.red : BRColors.accent, 2),
       ),
     );
 
-    return hasError ? Tooltip(message: widget.errorText!, child: field) : field;
+    return field;
   }
 }

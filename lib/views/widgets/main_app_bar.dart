@@ -62,6 +62,8 @@ class MainAppBar extends ConsumerWidget {
       backgroundColor: BRColors.greenB2,
       centerTitle: true,
       title: PopupMenuButton<String>(
+        // 빈 문자열이면 마우스를 올려도 툴팁이 뜨지 않는다.
+        tooltip: '',
         onSelected: (String season) {
           ref.read(selectedSeasonProvider.notifier).state = season;
         },
@@ -95,7 +97,6 @@ class MainAppBar extends ConsumerWidget {
               const AdminModeChip(),
               const SizedBox(width: 8),
               IconButton(
-                tooltip: '전체 목록 이미지 저장',
                 icon: isCapturing
                     ? const SizedBox(
                         width: 20,
@@ -241,7 +242,6 @@ class AdminModeChip extends ConsumerWidget {
     return ActionChip(
       avatar: const Icon(Icons.lock_open, size: 16, color: BRColors.greenB2),
       label: const Text('관리자 모드 ✕'),
-      tooltip: '눌러서 관리자 모드 끄기',
       labelStyle: const TextStyle(
         color: Colors.black87,
         fontSize: 13,

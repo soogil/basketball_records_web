@@ -71,6 +71,14 @@ class PlayerDetailScreen extends HookConsumerWidget {
       toolbarHeight: 70,
       centerTitle: true,
       backgroundColor: BRColors.greenB2,
+      // 기본 뒤로 버튼은 'Back' 툴팁이 떠서 툴팁 없는 버튼으로 직접 만든다.
+      automaticallyImplyLeading: false,
+      leading: Navigator.of(context).canPop()
+          ? IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => Navigator.of(context).maybePop(),
+            )
+          : null,
       title: Text(
         '$playerName 기록',
         style: TextStyle(

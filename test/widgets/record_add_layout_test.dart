@@ -30,19 +30,19 @@ void main() {
 
       await add('가나다');
       await add('라마바사');
-      await tester.tap(find.widgetWithText(ActionChip, '팀 추가'));
+      await tester.tap(find.text('팀 추가'));
       await tester.pump();
-      await tester.tap(find.widgetWithText(ChoiceChip, '팀 2'));
+      await tester.tap(find.text('팀 2').last);
       await tester.pump();
       await add('아자차');
       await add('카타파하');
-      await tester.tap(find.widgetWithText(ChoiceChip, '팀 3'));
+      await tester.tap(find.text('팀 3').last);
       await tester.pump();
       await add('홍길동');
 
       expect(tester.takeException(), isNull);
       expect(find.text('가나다'), findsOneWidget);
-      expect(find.text('팀 전체'), findsNWidgets(3));
+      expect(find.text('팀 3'), findsWidgets);
     });
   }
 }
