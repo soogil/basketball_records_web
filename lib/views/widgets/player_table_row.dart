@@ -8,6 +8,7 @@ import 'package:iggys_point/core/util/utils.dart';
 import 'package:iggys_point/models/player_model.dart';
 import 'package:iggys_point/presenters/main_presenter.dart';
 import 'package:iggys_point/views/widgets/player_table_cells.dart';
+import 'package:iggys_point/views/widgets/unit_value_text.dart';
 
 /// 선택한 시즌에 보여줄 열 (승점 없는 시즌은 승점·총점 열을 뺀다)
 List<PlayerColumn> playerColumnsFor(String season) =>
@@ -183,8 +184,8 @@ class PlayerTableRow extends ConsumerWidget {
       case PlayerColumn.attendanceScore:
       case PlayerColumn.winScore:
       case PlayerColumn.winRate:
-        return _ValueText(
-          text: player.valueByColumn(col),
+        return UnitValueText.parse(
+          player.valueByColumn(col),
           highlighted: col == sortColumn,
         );
     }
@@ -232,46 +233,6 @@ class _RankBadge extends StatelessWidget {
           fontWeight: FontWeight.bold,
           color: BRColors.white,
         ),
-      ),
-    );
-  }
-}
-
-/// '395점'·'65%'처럼 숫자는 크게, 단위는 작게 보여준다.
-class _ValueText extends StatelessWidget {
-  const _ValueText({required this.text, required this.highlighted});
-
-  final String text;
-  final bool highlighted;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasUnit = text.endsWith('점') || text.endsWith('%');
-    final number = hasUnit ? text.substring(0, text.length - 1) : text;
-    final unit = hasUnit ? text.substring(text.length - 1) : '';
-    final color = highlighted ? BRColors.accent : BRColors.ink;
-
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text.rich(
-        TextSpan(children: [
-          TextSpan(
-            text: number,
-            style: TextStyle(
-              fontSize: 17.0.responsiveFontSize(context, minFontSize: 14),
-              fontWeight: highlighted ? FontWeight.bold : FontWeight.w600,
-              color: color,
-            ),
-          ),
-          TextSpan(
-            text: unit,
-            style: TextStyle(
-              fontSize: 12.0.responsiveFontSize(context, minFontSize: 10),
-              color: highlighted ? color : BRColors.inkMuted,
-            ),
-          ),
-        ]),
-        maxLines: 1,
       ),
     );
   }

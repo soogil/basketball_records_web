@@ -36,6 +36,7 @@ class PlayerDetailScreen extends HookConsumerWidget {
         ref.watch(playerDetailPresenterProvider(playerId, season: season));
 
     return Scaffold(
+      backgroundColor: BRColors.white,
       appBar: _appBar(context, ref, isManaging),
       body: presenterState.when(
         data: (data) => _body(context, data, ref),
@@ -55,7 +56,7 @@ class PlayerDetailScreen extends HookConsumerWidget {
           ),
         ),
         loading: () =>
-            Center(child: CircularProgressIndicator(color: BRColors.greyDa)),
+            Center(child: CircularProgressIndicator(color: BRColors.greenB2)),
       ),
     );
   }

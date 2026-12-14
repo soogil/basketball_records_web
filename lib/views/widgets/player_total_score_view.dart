@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:iggys_point/core/theme/br_color.dart';
 import 'package:iggys_point/core/util/utils.dart';
 import 'package:iggys_point/models/record_model.dart';
+import 'package:iggys_point/views/widgets/record_table_row.dart';
+import 'package:iggys_point/views/widgets/unit_value_text.dart';
 
 class PlayerTotalScoreView extends StatelessWidget {
   const PlayerTotalScoreView({
@@ -37,38 +39,55 @@ class PlayerTotalScoreView extends StatelessWidget {
       }
     }
 
-    return Container(
-      height: 50,
-      color: BRColors.greenB2,
-      child: Row(
-        children: columns.map((col) {
-          String display = '';
-          if (col == PlayerRecordColumn.date) {
-            display = '합계';
-          } else if (col == PlayerRecordColumn.winningGames) {
-            final num value = totals[col]!;
-            display = value % 1 == 0
-                ? '${value.toInt()}경기'
-                : '${value.toStringAsFixed(1)}경기';
-          } else if (col == PlayerRecordColumn.totalGames) {
-            display = '${totals[col]!}경기';
-          } else if (col == PlayerRecordColumn.winScore) {
-            display = '${totals[col]!}점';
-          } else if (col == PlayerRecordColumn.attendanceScore) {
-            display = '${totals[col]!}점';
-          }
-          return Expanded(
-            flex: col.flex,
+    Widget cell(PlayerRecordColumn col) {
+      switch (col) {
+        case PlayerRecordColumn.date:
+          return Padding(
+            padding: const EdgeInsets.only(left: 16),
             child: Text(
-              display,
-              textAlign: TextAlign.center,
+              '합계 · ${records.length}일',
               style: TextStyle(
-                fontSize: 18.0.responsiveFontSize(context, minFontSize: 15),
-                color: Colors.white,
+                fontSize: 15.0.responsiveFontSize(context, minFontSize: 13),
+                fontWeight: FontWeight.bold,
+                color: BRColors.ink,
               ),
             ),
           );
-        }).toList(),
+        case PlayerRecordColumn.winningGames:
+          return UnitValueText(
+              number: formatGames(totals[col]!), unit: '경기', highlighted: true);
+        case PlayerRecordColumn.totalGames:
+          return UnitValueText(
+              number: '${totals[col]!}', unit: '경기', highlighted: true);
+        case PlayerRecordColumn.attendanceScore:
+        case PlayerRecordColumn.winScore:
+          return UnitValueText(
+              number: '${totals[col]!}', unit: '점', highlighted: true);
+      }
+    }
+
+    return Container(
+      height: 56,
+      decoration: const BoxDecoration(
+        color: BRColors.tableHeaderBg,
+        border: Border(top: BorderSide(color: BRColors.tableLine)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            for (final col in columns)
+              Expanded(
+                flex: col.flex,
+                child: Align(
+                  alignment: col == PlayerRecordColumn.date
+                      ? Alignment.centerLeft
+                      : Alignment.center,
+                  child: cell(col),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
