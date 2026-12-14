@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:iggys_point/core/api/season_archive.dart';
+import 'package:iggys_point/core/config/season_rules.dart';
 import 'package:iggys_point/models/player_model.dart';
 import 'package:iggys_point/models/record_model.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -9,7 +10,7 @@ part 'firestore_api.g.dart';
 
 class FireStoreApi {
   FireStoreApi(this._firestore, {DateTime Function()? now})
-      : _now = now ?? DateTime.now;
+      : _now = now ?? koreaNow;
 
   final FirebaseFirestore _firestore;
   final DateTime Function() _now;
@@ -204,6 +205,7 @@ class FireStoreApi {
           winScore: input.winScore,
           winningGames: input.winGames.toDouble(),
           totalGames: input.totalGames,
+          team: input.team,
         ).toJson(),
     ];
     final playerRefs = [
@@ -332,6 +334,17 @@ class FireStoreApi {
     final latestScore = (latest['attendanceScore'] as num? ?? 0).toInt() +
         (latest['winScore'] as num? ?? 0).toInt();
     return isMilestonePassed(accumulatedScore - latestScore, accumulatedScore);
+  }
+
+  /// 해당 날짜의 선수별 기록 (playerId → 기록). 기록 수정 화면에서 불러올 때 쓴다.
+  Future<Map<String, Map<String, dynamic>>> getRecordsOnDate(
+      String date) async {
+    final snapshot = await _firestore.collection('playerRecords').get();
+    return {
+      for (final doc in snapshot.docs)
+        for (final record in _recordsFromSnapshot(doc))
+          if (record['date'] == date) doc.id: record,
+    };
   }
 
   Future<bool> hasAnyRealRecordOnDate(String date) async {

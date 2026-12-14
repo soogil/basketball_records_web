@@ -12,6 +12,7 @@ RecordModel _$RecordModelFromJson(Map<String, dynamic> json) => RecordModel(
       winScore: (json['winScore'] as num).toInt(),
       winningGames: (json['winningGames'] as num).toDouble(),
       totalGames: (json['totalGames'] as num).toInt(),
+      team: (json['team'] as num?)?.toInt(),
     );
 
 Map<String, dynamic> _$RecordModelToJson(RecordModel instance) =>
@@ -21,4 +22,5 @@ Map<String, dynamic> _$RecordModelToJson(RecordModel instance) =>
       'winScore': instance.winScore,
       'winningGames': instance.winningGames,
       'totalGames': instance.totalGames,
+      if (instance.team case final value?) 'team': value,
     };

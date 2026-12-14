@@ -135,6 +135,24 @@ void main() {
           restored.data()!['accumulatedScore'], original['accumulatedScore']);
     });
 
+    test('getRecordsOnDate: 해당 날짜의 기록만 선수별로 돌려준다', () async {
+      await fake.collection('playerRecords').doc('p1').set({
+        'records': [
+          {'date': '2025-12-14', 'attendanceScore': 15},
+          {'date': '2025-12-15', 'attendanceScore': 10, 'totalGames': 3},
+        ]
+      });
+      await fake.collection('playerRecords').doc('p2').set({
+        'records': [
+          {'date': '2025-12-14', 'attendanceScore': 15},
+        ]
+      });
+
+      final result = await api.getRecordsOnDate('2025-12-15');
+      expect(result.keys, ['p1']);
+      expect(result['p1']!['totalGames'], 3);
+    });
+
     test('hasAnyRealRecordOnDate: 날짜 기록이 전부 0이면 false', () async {
       // playerRecords 문서 하나 만들어서 records 넣기
       await fake.collection('playerRecords').doc('p1').set({

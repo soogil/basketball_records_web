@@ -20,6 +20,7 @@ mixin _$RecordModel {
   int get winScore;
   double get winningGames;
   int get totalGames;
+  int? get team;
 
   /// Create a copy of RecordModel
   /// with the given fields replaced by the non-null parameter values.
@@ -41,17 +42,18 @@ mixin _$RecordModel {
             (identical(other.winningGames, winningGames) ||
                 other.winningGames == winningGames) &&
             (identical(other.totalGames, totalGames) ||
-                other.totalGames == totalGames));
+                other.totalGames == totalGames) &&
+            (identical(other.team, team) || other.team == team));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
-  int get hashCode => Object.hash(
-      runtimeType, date, attendanceScore, winScore, winningGames, totalGames);
+  int get hashCode => Object.hash(runtimeType, date, attendanceScore, winScore,
+      winningGames, totalGames, team);
 
   @override
   String toString() {
-    return 'RecordModel(date: $date, attendanceScore: $attendanceScore, winScore: $winScore, winningGames: $winningGames, totalGames: $totalGames)';
+    return 'RecordModel(date: $date, attendanceScore: $attendanceScore, winScore: $winScore, winningGames: $winningGames, totalGames: $totalGames, team: $team)';
   }
 }
 
@@ -66,7 +68,8 @@ abstract mixin class $RecordModelCopyWith<$Res> {
       int attendanceScore,
       int winScore,
       double winningGames,
-      int totalGames});
+      int totalGames,
+      int? team});
 }
 
 /// @nodoc
@@ -86,6 +89,7 @@ class _$RecordModelCopyWithImpl<$Res> implements $RecordModelCopyWith<$Res> {
     Object? winScore = null,
     Object? winningGames = null,
     Object? totalGames = null,
+    Object? team = freezed,
   }) {
     return _then(RecordModel(
       date: null == date
@@ -108,6 +112,10 @@ class _$RecordModelCopyWithImpl<$Res> implements $RecordModelCopyWith<$Res> {
           ? _self.totalGames
           : totalGames // ignore: cast_nullable_to_non_nullable
               as int,
+      team: freezed == team
+          ? _self.team
+          : team // ignore: cast_nullable_to_non_nullable
+              as int?,
     ));
   }
 }

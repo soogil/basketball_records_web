@@ -47,7 +47,10 @@ Future<void> pickToday(WidgetTester tester) async {
 }
 
 ElevatedButton saveButton(WidgetTester tester) =>
-    tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, '저장'));
+    tester.widget<ElevatedButton>(find.ancestor(
+        of: find.text('저장'),
+        // ElevatedButton.icon은 Flutter 버전에 따라 하위 클래스라 타입 비교 대신 is로 찾는다.
+        matching: find.byWidgetPredicate((w) => w is ElevatedButton)));
 
 void main() {
   testWidgets('노쇼 후 팀 수치를 바꿔도 0을 유지하고 제거 시 컨트롤러를 해제한다', (tester) async {

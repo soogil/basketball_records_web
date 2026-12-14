@@ -1,3 +1,5 @@
+import 'package:iggys_point/core/config/season_rules.dart';
+import 'package:iggys_point/models/player_model.dart';
 import 'package:iggys_point/models/record_model.dart';
 import 'package:iggys_point/presenters/contracts/player_detail_contract.dart';
 import 'package:iggys_point/presenters/main_presenter.dart';
@@ -38,6 +40,24 @@ class PlayerDetailPresenter extends _$PlayerDetailPresenter
   Future<void> archivePlayer(String playerId) async {
     _requireCurrentSeason();
     await _repository.archivePlayer(playerId);
+  }
+
+  @override
+  Future<void> updateRecord(String date, PlayerRecordInput input) async {
+    _requireCurrentSeason();
+    if (input.playerId != playerId) {
+      throw ArgumentError('다른 선수의 기록은 수정할 수 없습니다.');
+    }
+    if (!date.startsWith('${ref.read(currentSeasonProvider)}-')) {
+      throw StateError('현재 시즌의 기록만 수정할 수 있습니다.');
+    }
+    input.validate();
+    final currentSeason = ref.read(currentSeasonProvider);
+    await _repository.updatePlayerRecords(date, [
+      isAttendanceOnlySeason(currentSeason) ? input.withoutWinScore() : input,
+    ]);
+    ref.invalidateSelf();
+    await future;
   }
 
   void _requireCurrentSeason() {

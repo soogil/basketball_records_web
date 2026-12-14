@@ -17,11 +17,3 @@ void downloadPng(Uint8List bytes, String filename) {
     web.URL.revokeObjectURL(url);
   }
 }
-
-void reloadClearingCookies() {
-  for (final cookie in web.document.cookie.split(';')) {
-    final name = cookie.split('=').first.trim();
-    web.document.cookie = '$name=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
-  }
-  web.window.location.reload();
-}

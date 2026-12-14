@@ -41,6 +41,11 @@ class ReviewRepository implements PlayerRepository {
     await save?.call();
   }
 
+  Map<String, RecordModel> recordsOnDate = {};
+  @override
+  Future<Map<String, RecordModel>> getRecordsOnDate(String date) async =>
+      recordsOnDate;
+
   @override
   Future<void> removeRecordFromDate(String date) async {
     deletes++;

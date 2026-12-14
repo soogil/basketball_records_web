@@ -6,15 +6,10 @@ import 'package:iggys_point/presenters/contracts/main_contract.dart';
 import 'package:iggys_point/presenters/main_presenter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_sticky_header/flutter_sticky_header.dart';
 
 import 'package:iggys_point/views/widgets/main_app_bar.dart';
 import 'package:iggys_point/views/widgets/player_table_row.dart';
-
-final isMobileProvider = Provider.family<bool, BuildContext>((ref, context) {
-  return MediaQuery.of(context).size.width < 600;
-});
 
 class MainScreen extends HookConsumerWidget {
   const MainScreen({super.key});
@@ -63,25 +58,14 @@ class MainScreen extends HookConsumerWidget {
       }
     }
 
-    bool handleKeyEvent(KeyEvent event) {
-      if (event is KeyDownEvent &&
-          HardwareKeyboard.instance.isControlPressed &&
-          HardwareKeyboard.instance.isShiftPressed &&
-          event.logicalKey == LogicalKeyboardKey.keyA) {
-        ref.read(mainAdminModeProvider.notifier).state = true;
-        return true;
-      }
-      return false;
-    }
-
-    useEffect(() {
-      HardwareKeyboard.instance.addHandler(handleKeyEvent);
-      return () => HardwareKeyboard.instance.removeHandler(handleKeyEvent);
-    }, []);
-
-    Future<void> deleteAllCookies() async {
-      browser.reloadClearingCookies();
+    /// 당겨서 새로고침: 페이지는 그대로 두고 선수 목록만 다시 불러온다.
+    Future<void> refresh() async {
       ref.invalidate(mainPresenterProvider);
+      try {
+        await ref.read(mainPresenterProvider.future);
+      } catch (_) {
+        // 실패하면 화면에 오류와 다시 시도 버튼이 표시된다.
+      }
     }
 
     final presenterState = ref.watch(mainPresenterProvider);
@@ -91,7 +75,7 @@ class MainScreen extends HookConsumerWidget {
       body: Stack(
         children: [
           RefreshIndicator(
-            onRefresh: deleteAllCookies,
+            onRefresh: refresh,
             child: presenterState.when(
               skipLoadingOnReload: true,
               data: (state) => CustomScrollView(
@@ -103,22 +87,30 @@ class MainScreen extends HookConsumerWidget {
                     onCapture: captureFullList,
                   ),
                   SliverStickyHeader(
-                    header: const PlayerTableHeader(),
+                    header: PlayerTableHeader(
+                      sortColumn: state.sortColumn,
+                      sortAscending: state.sortAscending,
+                      onSort: ref
+                          .read(mainPresenterProvider.notifier)
+                          .sortPlayersOnTable,
+                    ),
                     sliver: SliverList(
-                      delegate: SliverChildListDelegate(
-                        state.players
-                            .asMap()
-                            .entries
-                            .map((e) =>
-                                PlayerTableRow(player: e.value, index: e.key))
-                            .toList(),
-                      ),
+                      delegate: SliverChildListDelegate([
+                        for (final (index, player) in state.players.indexed)
+                          PlayerTableRow(
+                            player: player,
+                            index: index,
+                            rank: state.ranks[index],
+                          ),
+                      ]),
                     ),
                   ),
                 ],
               ),
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, stack) => Center(child: Text('에러 발생: $error')),
+              error: (error, stack) => _LoadError(
+                onRetry: () => ref.invalidate(mainPresenterProvider),
+              ),
             ),
           ),
           if (isCapturingState.value && captureState.value != null)
@@ -133,16 +125,47 @@ class MainScreen extends HookConsumerWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const PlayerTableHeader(),
-                      ...captureState.value!.players.asMap().entries.map(
-                            (e) =>
-                                PlayerTableRow(player: e.value, index: e.key),
-                          ),
+                      PlayerTableHeader(
+                        sortColumn: captureState.value!.sortColumn,
+                        sortAscending: captureState.value!.sortAscending,
+                      ),
+                      for (final (index, player)
+                          in captureState.value!.players.indexed)
+                        PlayerTableRow(
+                          player: player,
+                          index: index,
+                          rank: captureState.value!.ranks[index],
+                        ),
                     ],
                   ),
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 불러오기 실패 화면. 오류 원문 대신 안내와 다시 시도 버튼을 보여준다.
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('선수 목록을 불러오지 못했습니다.'),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.refresh),
+            label: const Text('다시 시도'),
+            onPressed: onRetry,
+          ),
         ],
       ),
     );

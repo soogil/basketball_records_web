@@ -103,6 +103,24 @@ void main() {
       expect(d['accumulatedScore'], 25);
     });
 
+    test('팀 번호를 함께 저장하고, 팀이 없는 결석 기록에는 팀 필드를 남기지 않는다', () async {
+      await _seedPlayer(fake, 'p1', name: 'A');
+      await _seedPlayer(fake, 'p2', name: 'B');
+
+      await api.updatePlayerRecords('2025-06-01', [
+        const PlayerRecordInput(
+            playerId: 'p1', playerName: 'A', attendanceScore: 15, team: 2),
+        const PlayerRecordInput(
+            playerId: 'p2', playerName: 'B', attendanceScore: 0),
+      ]);
+
+      final p1 = await fake.collection('playerRecords').doc('p1').get();
+      final p2 = await fake.collection('playerRecords').doc('p2').get();
+      expect((p1.data()!['records'] as List).single['team'], 2);
+      expect(
+          (p2.data()!['records'] as List).single.containsKey('team'), isFalse);
+    });
+
     test('결석 선수(attendanceScore=0): 모든 값이 0으로 저장된다', () async {
       await _seedPlayer(fake, 'p1', name: 'Bench');
       final model = _makeModel(fake, 'p1', {'name': 'Bench'});

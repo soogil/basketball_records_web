@@ -16,6 +16,7 @@ class FakePlayerRepository implements PlayerRepository {
 
   // 제어 플래그
   bool hasRecord = false;
+  bool? lastRequireNewDate;
 
   @override
   Future<void> updatePlayerRecords(
@@ -23,6 +24,7 @@ class FakePlayerRepository implements PlayerRepository {
       {bool requireNewDate = false}) async {
     lastSavedDate = recordDate;
     lastSavedInputs = playerInputs;
+    lastRequireNewDate = requireNewDate;
   }
 
   @override
@@ -35,6 +37,11 @@ class FakePlayerRepository implements PlayerRepository {
     lastCheckedDate = date;
     return hasRecord;
   }
+
+  Map<String, RecordModel> recordsOnDate = {};
+  @override
+  Future<Map<String, RecordModel>> getRecordsOnDate(String date) async =>
+      recordsOnDate;
 
   // 아래는 이번 테스트에서 사용 안 함
   @override
@@ -215,6 +222,134 @@ void main() {
       final result = await presenter.removeRecordFromDate(DateTime(2025, 6, 1));
 
       expect(result, false);
+    });
+  });
+
+  group('RecordAddPresenter.updateRecords', () {
+    test('기존 날짜 기록을 덮어쓰고 미참석자는 0점으로 함께 저장한다', () async {
+      final presenter = container.read(recordAddPresenterProvider.notifier);
+      fakeRepo.hasRecord = true;
+
+      await presenter.updateRecords(
+        DateTime(2025, 6, 1),
+        [
+          const PlayerRecordInput(
+              playerId: 'a', playerName: 'A', attendanceScore: 15)
+        ],
+        [_makeModel('b', 'B')],
+      );
+
+      expect(fakeRepo.lastSavedDate, '2025-06-01');
+      expect(fakeRepo.lastRequireNewDate, isFalse);
+      expect(fakeRepo.lastSavedInputs!.map((i) => i.playerId), ['a', 'b']);
+      expect(fakeRepo.lastSavedInputs!.last.attendanceScore, 0);
+    });
+
+    test('잘못된 입력이 있으면 저장하지 않는다', () async {
+      final presenter = container.read(recordAddPresenterProvider.notifier);
+
+      await expectLater(
+        presenter.updateRecords(
+          DateTime(2025, 6, 1),
+          [
+            const PlayerRecordInput(
+                playerId: 'a',
+                playerName: 'A',
+                attendanceScore: 15,
+                totalGames: 1,
+                winGames: 3)
+          ],
+          [],
+        ),
+        throwsFormatException,
+      );
+      expect(fakeRepo.lastSavedDate, isNull);
+    });
+  });
+
+  group('RecordAddPresenter.loadTeamsOnDate', () {
+    RecordModel rec(int attendance, int games, double wins, int score) =>
+        RecordModel(
+            date: '2025-06-01',
+            attendanceScore: attendance,
+            totalGames: games,
+            winningGames: wins,
+            winScore: score);
+
+    test('같은 경기·승리·승점끼리 팀으로 묶고 노쇼·결석·모르는 선수는 따로 처리한다', () async {
+      final presenter = container.read(recordAddPresenterProvider.notifier);
+      fakeRepo.recordsOnDate = {
+        'b': rec(15, 3, 2, 5),
+        'a': rec(10, 3, 2, 5),
+        'c': rec(15, 3, 1, 2),
+        'd': rec(-5, 0, 0, 0),
+        'e': rec(0, 0, 0, 0),
+        'ghost': rec(15, 3, 2, 5),
+      };
+      final players = [
+        for (final id in ['a', 'b', 'c', 'd', 'e']) _makeModel(id, id),
+      ];
+
+      final result =
+          await presenter.loadTeamsOnDate(DateTime(2025, 6, 1), players);
+
+      expect(result.teams, hasLength(2));
+      expect(result.teams[0].map((e) => e.$1.id), ['a', 'b', 'd']);
+      expect(result.teams[1].map((e) => e.$1.id), ['c']);
+      expect(result.sharedRecordOf(0)!.winScore, 5);
+    });
+
+    test('팀 번호가 저장된 기록은 값과 상관없이 그 팀으로 복원한다', () async {
+      final presenter = container.read(recordAddPresenterProvider.notifier);
+      RecordModel withTeam(int attendance, int team) => RecordModel(
+          date: '2025-06-01',
+          attendanceScore: attendance,
+          totalGames: 2,
+          winningGames: 1,
+          winScore: 0,
+          team: team);
+      fakeRepo.recordsOnDate = {
+        'a': withTeam(15, 1),
+        'b': withTeam(15, 2),
+        'c': withTeam(-5, 2),
+        'd': withTeam(15, 3),
+        'e': rec(0, 0, 0, 0),
+      };
+      final players = [
+        for (final id in ['a', 'b', 'c', 'd', 'e']) _makeModel(id, id),
+      ];
+
+      final result =
+          await presenter.loadTeamsOnDate(DateTime(2025, 6, 1), players);
+
+      expect(result.teams.map((t) => t.map((e) => e.$1.id).toList()), [
+        ['a'],
+        ['b', 'c'],
+        ['d'],
+      ]);
+      expect(result.sharedRecordOf(1)!.totalGames, 2);
+    });
+
+    test('묶음이 3개를 넘으면 나머지를 팀 3으로 합치고 공통 값은 비운다', () async {
+      final presenter = container.read(recordAddPresenterProvider.notifier);
+      fakeRepo.recordsOnDate = {
+        'a': rec(15, 3, 2, 5),
+        'b': rec(15, 3, 2, 5),
+        'c': rec(15, 3, 1, 2),
+        'd': rec(15, 3, 1, 2),
+        'e': rec(15, 2, 0, 0),
+        'f': rec(15, 1, 1, 1),
+      };
+      final players = [
+        for (final id in ['a', 'b', 'c', 'd', 'e', 'f']) _makeModel(id, id),
+      ];
+
+      final result =
+          await presenter.loadTeamsOnDate(DateTime(2025, 6, 1), players);
+
+      expect(result.teams, hasLength(3));
+      expect(result.teams[2].map((e) => e.$1.id), ['e', 'f']);
+      expect(result.sharedRecordOf(2), isNull);
     });
   });
 

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:iggys_point/core/theme/br_color.dart';
 
 part 'player_model.freezed.dart';
 part 'player_model.g.dart';
@@ -74,6 +73,7 @@ class PlayerRecordInput {
     this.winScore = 0,
     this.winGames = 0,
     this.totalGames = 0,
+    this.team,
   });
 
   final String playerId;
@@ -83,9 +83,27 @@ class PlayerRecordInput {
   final double winGames;
   final int totalGames;
 
+  /// 출전한 팀 번호(1부터). 결석이면 null.
+  final int? team;
+
+  /// 승점을 쓰지 않는 시즌에 저장할 때 승점을 0으로 바꾼 입력
+  PlayerRecordInput withoutWinScore() => winScore == 0
+      ? this
+      : PlayerRecordInput(
+          playerId: playerId,
+          playerName: playerName,
+          attendanceScore: attendanceScore,
+          winGames: winGames,
+          totalGames: totalGames,
+          team: team,
+        );
+
   void validate() {
     if (playerId.isEmpty || ![0, 15, 10, -5].contains(attendanceScore)) {
       throw FormatException('$playerName: 출석 정보를 확인하세요.');
+    }
+    if (team != null && (team! < 1 || team! > 3)) {
+      throw FormatException('$playerName: 팀 번호를 확인하세요.');
     }
     if (winScore < 0 || totalGames < 0 || !winGames.isFinite || winGames < 0) {
       throw FormatException('$playerName: 경기·승리·승점은 0 이상이어야 합니다.');
@@ -166,11 +184,12 @@ class PlayerGameInput {
     }
   }
 
-  PlayerRecordInput toRecordInput() {
+  PlayerRecordInput toRecordInput({int? team}) {
     final input = PlayerRecordInput(
       playerId: playerId,
       playerName: playerName,
       attendanceScore: attendanceScore,
+      team: team,
       winScore: attendanceScore <= 0 ? 0 : winScore,
       winGames: attendanceScore <= 0 ? 0 : winGames,
       totalGames: attendanceScore <= 0 ? 0 : totalGames,
@@ -215,10 +234,10 @@ class TeamMeta {
 }
 
 extension PlayerModelPresentation on PlayerModel {
-  String valueByColumn(PlayerColumn column, {int? index}) {
+  String valueByColumn(PlayerColumn column, {int? rank}) {
     switch (column) {
       case PlayerColumn.rank:
-        return index == null ? '0' : '$index';
+        return rank == null ? '0' : '$rank';
       case PlayerColumn.name:
         return name;
       case PlayerColumn.winScore:
@@ -236,81 +255,12 @@ extension PlayerModelPresentation on PlayerModel {
     }
   }
 
-  Color get accumulatedScoreColor {
-    if (accumulatedScore > 1800) return const Color(0xFF5C2FC2);
-    if (accumulatedScore > 1500) return const Color(0xFFB33791);
-    if (accumulatedScore > 1200) return const Color(0xFF362FD9);
-    if (accumulatedScore > 900) return const Color(0xFF40A578);
-    if (accumulatedScore > 600) return const Color(0xFFFF7601);
-    if (accumulatedScore > 300) return const Color(0xFFE52020);
-    return BRColors.black;
-  }
-
   double get winRate =>
       seasonTotalGames == 0 ? 0 : (seasonTotalWins / seasonTotalGames) * 100;
 }
 
-/// 누적 점수 티어 정보
-class TierInfo {
-  const TierInfo({
-    required this.name,
-    required this.badgeColor,
-    required this.barColor,
-  });
-  final String name;
-  final Color badgeColor; // 뱃지 배경색
-  final Color barColor; // 진행 바 색상
-}
-
 extension PlayerModelTier on PlayerModel {
   static const int _milestone = 300;
-
-  /// 현재 티어 (300점 미만이면 null)
-  TierInfo? get tier {
-    if (accumulatedScore >= 1800) {
-      return const TierInfo(
-        name: 'MASTER',
-        badgeColor: Color(0xFF6A0DAD),
-        barColor: Color(0xFF9C27B0),
-      );
-    }
-    if (accumulatedScore >= 1500) {
-      return const TierInfo(
-        name: 'DIAMOND',
-        badgeColor: Color(0xFF1565C0),
-        barColor: Color(0xFF42A5F5),
-      );
-    }
-    if (accumulatedScore >= 1200) {
-      return const TierInfo(
-        name: 'PLATINUM',
-        badgeColor: Color(0xFF00695C),
-        barColor: Color(0xFF26A69A),
-      );
-    }
-    if (accumulatedScore >= 900) {
-      return const TierInfo(
-        name: 'GOLD',
-        badgeColor: Color(0xFFF57F17),
-        barColor: Color(0xFFFFCA28),
-      );
-    }
-    if (accumulatedScore >= 600) {
-      return const TierInfo(
-        name: 'SILVER',
-        badgeColor: Color(0xFF757575),
-        barColor: Color(0xFFBDBDBD),
-      );
-    }
-    if (accumulatedScore >= 300) {
-      return const TierInfo(
-        name: 'BRONZE',
-        badgeColor: Color(0xFF6D4C41),
-        barColor: Color(0xFFBCAAA4),
-      );
-    }
-    return null;
-  }
 
   /// 다음 마일스톤 점수 (1800 이후로도 계속 300씩 증가)
   int get nextMilestone => ((accumulatedScore ~/ _milestone) + 1) * _milestone;

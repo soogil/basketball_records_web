@@ -12,6 +12,7 @@ class RecordModel with _$RecordModel {
     required this.winScore,
     required this.winningGames,
     required this.totalGames,
+    this.team,
   });
 
   @override
@@ -24,6 +25,11 @@ class RecordModel with _$RecordModel {
   final double winningGames;
   @override
   final int totalGames;
+
+  /// 출전한 팀 번호(1부터). 팀 번호를 저장하기 전의 기록과 결석은 null.
+  @override
+  @JsonKey(includeIfNull: false)
+  final int? team;
 
   factory RecordModel.fromJson(Map<String, dynamic> json) =>
       _$RecordModelFromJson(json);

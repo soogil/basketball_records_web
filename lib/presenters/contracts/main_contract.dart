@@ -13,18 +13,18 @@ class MainState {
   MainState({
     required this.players,
     required this.seasons,
+    required this.sortColumn,
+    required this.sortAscending,
+    required this.ranks,
   });
 
   final List<PlayerModel> players;
   final List<String> seasons;
 
-  MainState copyWith({
-    List<PlayerModel>? players,
-    List<String>? seasons,
-  }) {
-    return MainState(
-      players: players ?? this.players,
-      seasons: seasons ?? this.seasons,
-    );
-  }
+  /// 현재 표를 정렬한 열과 방향
+  final PlayerColumn sortColumn;
+  final bool sortAscending;
+
+  /// [players]와 같은 순서의 순위. 정렬한 열의 값이 같으면 같은 순위다.
+  final List<int> ranks;
 }

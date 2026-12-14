@@ -1,4 +1,5 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:iggys_point/core/config/season_rules.dart';
 import 'package:iggys_point/models/player_model.dart';
 import 'package:iggys_point/presenters/contracts/main_contract.dart';
 import 'package:iggys_point/repositories/player_repository.dart';
@@ -10,18 +11,15 @@ part 'main_presenter.g.dart';
 class MainPresenter extends _$MainPresenter implements IMainPresenter {
   PlayerRepository get _repository => ref.read(playerRepositoryProvider);
 
-  PlayerColumn? _sortColumn = PlayerColumn.totalScore;
-  bool _sortAscending = false;
-
-  PlayerColumn? get sortColumn => _sortColumn;
-  bool get sortAscending => _sortAscending;
-
   @override
   Future<MainState> build() async {
     final selectedSeason = ref.watch(selectedSeasonProvider);
     final seasons = await _getSeasons();
     final players = await _fetchPlayers(selectedSeason);
-    return MainState(seasons: seasons, players: players);
+    final column = isAttendanceOnlySeason(selectedSeason)
+        ? PlayerColumn.attendanceScore
+        : PlayerColumn.totalScore;
+    return _sortedState(seasons, players, column, ascending: false);
   }
 
   Future<List<String>> _getSeasons() async {
@@ -36,17 +34,9 @@ class MainPresenter extends _$MainPresenter implements IMainPresenter {
 
   Future<List<PlayerModel>> _fetchPlayers(String season) async {
     final currentSeason = ref.read(currentSeasonProvider);
-    final bool isNewSeason = int.parse(season) >= 2026;
-
-    final List<PlayerModel> players = currentSeason == season
+    return currentSeason == season
         ? await _repository.getPlayers()
         : await _repository.getPlayersFromYear(season);
-
-    return sortPlayers(
-      players,
-      isNewSeason ? PlayerColumn.attendanceScore : PlayerColumn.totalScore,
-      ascending: false,
-    );
   }
 
   @override
@@ -72,57 +62,76 @@ class MainPresenter extends _$MainPresenter implements IMainPresenter {
     }
   }
 
+  /// 같은 열을 다시 누르면 방향을 뒤집고, 새 열은 이름만 오름차순·나머지는 내림차순으로 시작한다.
+  @override
+  void sortPlayersOnTable(PlayerColumn column) {
+    final current = state.valueOrNull;
+    if (current == null || column == PlayerColumn.rank) return;
+    final ascending = current.sortColumn == column
+        ? !current.sortAscending
+        : column == PlayerColumn.name;
+    state = AsyncData(_sortedState(current.seasons, current.players, column,
+        ascending: ascending));
+  }
+
+  MainState _sortedState(
+    List<String> seasons,
+    List<PlayerModel> players,
+    PlayerColumn column, {
+    required bool ascending,
+  }) {
+    final sorted = sortPlayers(players, column, ascending: ascending);
+    return MainState(
+      players: sorted,
+      seasons: seasons,
+      sortColumn: column,
+      sortAscending: ascending,
+      ranks: rankPlayers(sorted, column),
+    );
+  }
+
+  /// 값이 같으면 이름순으로 정렬해 순서가 항상 일정하게 한다.
   List<PlayerModel> sortPlayers(
     List<PlayerModel> input,
     PlayerColumn column, {
-    bool? ascending,
+    required bool ascending,
   }) {
-    final players = [...input];
-    final bool defaultAscending = column == PlayerColumn.name;
+    return [...input]..sort((a, b) {
+        final compare = switch (column) {
+          PlayerColumn.name => a.name.compareTo(b.name),
+          PlayerColumn.winRate => a.winRate.compareTo(b.winRate),
+          _ => _rankValue(a, column).compareTo(_rankValue(b, column)),
+        };
+        if (compare != 0) return ascending ? compare : -compare;
+        return a.name.compareTo(b.name);
+      });
+  }
 
-    if (_sortColumn == column) {
-      _sortAscending = ascending ?? !_sortAscending;
-    } else {
-      _sortColumn = column;
-      _sortAscending = ascending ?? defaultAscending;
+  /// 정렬한 열의 값이 클수록 높은 순위이고, 값이 같으면 같은 순위(1, 2, 2, 4…)다.
+  /// 오름차순으로 보고 있어도 순위는 값이 큰 쪽이 1위다. 이름순은 표시 순서를 쓴다.
+  List<int> rankPlayers(List<PlayerModel> sorted, PlayerColumn column) {
+    if (column == PlayerColumn.name || column == PlayerColumn.rank) {
+      return [for (var i = 0; i < sorted.length; i++) i + 1];
     }
-
-    players.sort((a, b) {
-      int compare;
-      switch (column) {
-        case PlayerColumn.name:
-          compare = a.name.compareTo(b.name);
-          break;
-        case PlayerColumn.winScore:
-          compare = a.winScore.compareTo(b.winScore);
-          break;
-        case PlayerColumn.accumulatedScore:
-          compare = a.accumulatedScore.compareTo(b.accumulatedScore);
-          break;
-        case PlayerColumn.totalScore:
-          compare = a.totalScore.compareTo(b.totalScore);
-          break;
-        case PlayerColumn.attendanceScore:
-          compare = a.attendanceScore.compareTo(b.attendanceScore);
-          break;
-        case PlayerColumn.winRate:
-          compare = a.winRate.compareTo(b.winRate);
-          break;
-        case PlayerColumn.rank:
-          compare = 0;
-          break;
-      }
-      return _sortAscending ? compare : -compare;
-    });
-
-    return players;
+    return [
+      for (final player in sorted)
+        1 +
+            sorted
+                .where((other) =>
+                    _rankValue(other, column) > _rankValue(player, column))
+                .length,
+    ];
   }
 
-  @override
-  void sortPlayersOnTable(PlayerColumn column) {
-    final sorted = sortPlayers(state.value!.players, column);
-    state = AsyncData(state.value!.copyWith(players: sorted));
-  }
+  /// 순위를 매길 값. 승률은 화면에 보이는 정수 %가 같으면 같은 순위로 본다.
+  num _rankValue(PlayerModel player, PlayerColumn column) => switch (column) {
+        PlayerColumn.totalScore => player.totalScore,
+        PlayerColumn.attendanceScore => player.attendanceScore,
+        PlayerColumn.winScore => player.winScore,
+        PlayerColumn.accumulatedScore => player.accumulatedScore,
+        PlayerColumn.winRate => player.winRate.round(),
+        PlayerColumn.name || PlayerColumn.rank => 0,
+      };
 }
 
 final selectedSeasonProvider = StateProvider<String>((ref) {
@@ -130,7 +139,7 @@ final selectedSeasonProvider = StateProvider<String>((ref) {
 });
 
 final currentSeasonProvider = StateProvider<String>((ref) {
-  return DateTime.now().year.toString();
+  return koreaNow().year.toString();
 });
 
 final isCurrentSeasonProvider = Provider<bool>((ref) {

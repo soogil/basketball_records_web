@@ -23,16 +23,14 @@ class PlayerTotalScoreView extends StatelessWidget {
               records.fold<int>(0, (prev, r) => prev + r.attendanceScore);
           break;
         case PlayerRecordColumn.winScore:
-          totals[col] =
-              records.fold<int>(0, (prev, r) => prev + r.winScore);
+          totals[col] = records.fold<int>(0, (prev, r) => prev + r.winScore);
           break;
         case PlayerRecordColumn.winningGames:
           totals[col] =
               records.fold<double>(0.0, (prev, r) => prev + r.winningGames);
           break;
         case PlayerRecordColumn.totalGames:
-          totals[col] =
-              records.fold<int>(0, (prev, r) => prev + r.totalGames);
+          totals[col] = records.fold<int>(0, (prev, r) => prev + r.totalGames);
           break;
         default:
           totals[col] = 0;
