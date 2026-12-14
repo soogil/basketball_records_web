@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:iggys_point/core/theme/br_color.dart';
 import 'package:iggys_point/core/util/utils.dart';
 
-/// '395점'·'65%'·'3경기'처럼 숫자는 크고 굵게, 단위는 작고 흐리게 보여준다.
+/// '395점'·'65%'·'3경기'처럼 숫자는 크고 굵게, 단위는 작게 같은 색으로 보여준다.
 /// 칸이 좁으면 넘치지 않고 글자를 줄여서 맞춘다.
 class UnitValueText extends StatelessWidget {
   const UnitValueText({
@@ -41,8 +41,8 @@ class UnitValueText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final numberColor = color ?? (highlighted ? BRColors.accent : BRColors.ink);
-    final unitColor =
-        color ?? (highlighted ? BRColors.accent : BRColors.inkMuted);
+    // 단위도 숫자와 같은 색으로 써서 한 덩어리로 읽히게 한다.
+    final unitColor = numberColor;
 
     return FittedBox(
       fit: BoxFit.scaleDown,

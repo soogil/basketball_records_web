@@ -39,13 +39,16 @@ class PlayerTotalScoreView extends StatelessWidget {
       }
     }
 
+    // 참석·조퇴한 날만 센다. 결석(0)과 노쇼(-5)는 빼고 센다.
+    final attendedDays = records.where((r) => r.attendanceScore > 0).length;
+
     Widget cell(PlayerRecordColumn col) {
       switch (col) {
         case PlayerRecordColumn.date:
           return Padding(
             padding: const EdgeInsets.only(left: 16),
             child: Text(
-              '합계 · ${records.length}일',
+              '참석 $attendedDays일',
               style: TextStyle(
                 fontSize: 15.0.responsiveFontSize(context, minFontSize: 13),
                 fontWeight: FontWeight.bold,
