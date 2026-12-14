@@ -15,6 +15,12 @@ List<PlayerColumn> playerColumnsFor(String season) =>
         ? PlayerColumn.currentYearColumns
         : PlayerColumn.allColumns;
 
+/// 이름 열은 왼쪽 정렬, 나머지는 가운데 정렬
+Alignment _alignOf(PlayerColumn column) =>
+    column == PlayerColumn.name ? Alignment.centerLeft : Alignment.center;
+
+const _namePadding = EdgeInsets.only(left: 12);
+
 class PlayerTableHeader extends ConsumerWidget {
   const PlayerTableHeader({
     super.key,
@@ -32,44 +38,56 @@ class PlayerTableHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final columns = playerColumnsFor(ref.watch(selectedSeasonProvider));
+    final fontSize = 14.0.responsiveFontSize(context, minFontSize: 11);
 
-    return Row(
-      children: columns.map((col) {
-        final isSorted = sortColumn == col;
-        final canSort = onSort != null && col != PlayerColumn.rank;
-        final label = Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.max,
-          children: [
-            Text(
-              col.label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 16.0.responsiveFontSize(context, minFontSize: 12),
-              ),
+    return Container(
+      height: 48,
+      color: BRColors.tableHeaderBg,
+      child: Row(
+        children: columns.map((col) {
+          final isSorted = sortColumn == col;
+          final canSort = onSort != null && col != PlayerColumn.rank;
+          final color = isSorted ? BRColors.accent : BRColors.inkMuted;
+          final label = Padding(
+            padding: col == PlayerColumn.name ? _namePadding : EdgeInsets.zero,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    col.label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: fontSize,
+                      height: 1.2,
+                      color: color,
+                      fontWeight: isSorted ? FontWeight.bold : FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (isSorted) ...[
+                  const SizedBox(width: 2),
+                  Icon(
+                    sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
+                    size: fontSize + 2,
+                    color: color,
+                  ),
+                ],
+              ],
             ),
-            if (isSorted) ...[
-              const SizedBox(width: 2),
-              Icon(
-                sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
-                size: 20.0.responsiveFontSize(context, minFontSize: 13),
-                color: Colors.black,
-              ),
-            ],
-          ],
-        );
+          );
 
-        return Expanded(
-          flex: col.flex,
-          child: Container(
-            color: BRColors.greenCf,
-            height: 50,
+          return Expanded(
+            flex: col.flex,
             child: canSort
-                ? InkWell(onTap: () => onSort!(col), child: label)
-                : label,
-          ),
-        );
-      }).toList(),
+                ? InkWell(
+                    onTap: () => onSort!(col),
+                    child: Align(alignment: _alignOf(col), child: label),
+                  )
+                : Align(alignment: _alignOf(col), child: label),
+          );
+        }).toList(),
+      ),
     );
   }
 }
@@ -80,13 +98,17 @@ class PlayerTableRow extends ConsumerWidget {
     required this.player,
     required this.index,
     required this.rank,
+    required this.sortColumn,
   });
 
   final PlayerModel player;
 
-  /// 줄무늬 색을 정하는 표시 순서
+  /// 표시 순서
   final int index;
   final int rank;
+
+  /// 정렬 중인 열은 값을 강조한다.
+  final PlayerColumn sortColumn;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -94,43 +116,162 @@ class PlayerTableRow extends ConsumerWidget {
     final String selectedSeason = ref.watch(selectedSeasonProvider);
     final columns = playerColumnsFor(selectedSeason);
 
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      minTileHeight: 50,
-      onTap: () => context.pushNamed(
-        AppPage.playerDetail.name,
-        pathParameters: {'playerId': player.id},
-        queryParameters: {'name': player.name, 'season': selectedSeason},
-      ).then((refresh) {
-        if (!context.mounted) return;
-        if ((refresh as bool?) ?? false) {
-          ref.invalidate(mainPresenterProvider);
-        }
-      }),
-      tileColor: index.isEven ? BRColors.greyDa : BRColors.whiteE8,
-      title: Row(
-        mainAxisSize: MainAxisSize.max,
-        children: columns
-            .map(
-              (col) => Expanded(
-                flex: col.flex,
-                child: col == PlayerColumn.accumulatedScore
-                    ? PlayerAccumulatedCell(
-                        player: player,
-                        isCurrentSeason: isCurrentSeason,
-                      )
-                    : Text(
-                        player.valueByColumn(col, rank: rank),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: BRColors.black,
-                          fontSize:
-                              18.0.responsiveFontSize(context, minFontSize: 13),
-                        ),
-                      ),
-              ),
-            )
-            .toList(),
+    return Material(
+      color: BRColors.white,
+      child: InkWell(
+        hoverColor: BRColors.accent.withValues(alpha: 0.05),
+        onTap: () => context.pushNamed(
+          AppPage.playerDetail.name,
+          pathParameters: {'playerId': player.id},
+          queryParameters: {'name': player.name, 'season': selectedSeason},
+        ).then((refresh) {
+          if (!context.mounted) return;
+          if ((refresh as bool?) ?? false) {
+            ref.invalidate(mainPresenterProvider);
+          }
+        }),
+        child: Container(
+          height: 56,
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: BRColors.tableLine)),
+          ),
+          child: Row(
+            children: [
+              for (final col in columns)
+                Expanded(
+                  flex: col.flex,
+                  child: Align(
+                    alignment: _alignOf(col),
+                    child: _cell(context, col, isCurrentSeason),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _cell(BuildContext context, PlayerColumn col, bool isCurrentSeason) {
+    switch (col) {
+      case PlayerColumn.rank:
+        // 이름순으로 볼 때는 순위가 아니라 표시 순서라 메달을 붙이지 않는다.
+        return _RankBadge(
+          rank: rank,
+          showMedal: sortColumn != PlayerColumn.name,
+        );
+      case PlayerColumn.name:
+        return Padding(
+          padding: _namePadding,
+          child: Text(
+            player.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16.0.responsiveFontSize(context, minFontSize: 14),
+              fontWeight: FontWeight.bold,
+              color: BRColors.ink,
+            ),
+          ),
+        );
+      case PlayerColumn.accumulatedScore:
+        return PlayerAccumulatedCell(
+          player: player,
+          isCurrentSeason: isCurrentSeason,
+        );
+      case PlayerColumn.totalScore:
+      case PlayerColumn.attendanceScore:
+      case PlayerColumn.winScore:
+      case PlayerColumn.winRate:
+        return _ValueText(
+          text: player.valueByColumn(col),
+          highlighted: col == sortColumn,
+        );
+    }
+  }
+}
+
+/// 1~3위는 금·은·동 원형 배지, 나머지는 숫자만 보여준다.
+class _RankBadge extends StatelessWidget {
+  const _RankBadge({required this.rank, required this.showMedal});
+
+  final int rank;
+  final bool showMedal;
+
+  @override
+  Widget build(BuildContext context) {
+    final fontSize = 14.0.responsiveFontSize(context, minFontSize: 12);
+    final medal = !showMedal
+        ? null
+        : switch (rank) {
+            1 => BRColors.gold,
+            2 => BRColors.silver,
+            3 => BRColors.bronze,
+            _ => null,
+          };
+    if (medal == null) {
+      return Text(
+        '$rank',
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w600,
+          color: BRColors.inkMuted,
+        ),
+      );
+    }
+    final size = 26.0.responsiveFontSize(context, minFontSize: 22);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: medal, shape: BoxShape.circle),
+      child: Text(
+        '$rank',
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.bold,
+          color: BRColors.white,
+        ),
+      ),
+    );
+  }
+}
+
+/// '395점'·'65%'처럼 숫자는 크게, 단위는 작게 보여준다.
+class _ValueText extends StatelessWidget {
+  const _ValueText({required this.text, required this.highlighted});
+
+  final String text;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasUnit = text.endsWith('점') || text.endsWith('%');
+    final number = hasUnit ? text.substring(0, text.length - 1) : text;
+    final unit = hasUnit ? text.substring(text.length - 1) : '';
+    final color = highlighted ? BRColors.accent : BRColors.ink;
+
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text.rich(
+        TextSpan(children: [
+          TextSpan(
+            text: number,
+            style: TextStyle(
+              fontSize: 17.0.responsiveFontSize(context, minFontSize: 14),
+              fontWeight: highlighted ? FontWeight.bold : FontWeight.w600,
+              color: color,
+            ),
+          ),
+          TextSpan(
+            text: unit,
+            style: TextStyle(
+              fontSize: 12.0.responsiveFontSize(context, minFontSize: 10),
+              color: highlighted ? color : BRColors.inkMuted,
+            ),
+          ),
+        ]),
+        maxLines: 1,
       ),
     );
   }

@@ -7,6 +7,7 @@ import 'package:iggys_point/presenters/main_presenter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_sticky_header/flutter_sticky_header.dart';
+import 'package:iggys_point/core/theme/br_color.dart';
 
 import 'package:iggys_point/views/widgets/main_app_bar.dart';
 import 'package:iggys_point/views/widgets/player_table_row.dart';
@@ -72,6 +73,7 @@ class MainScreen extends HookConsumerWidget {
     final screenWidth = MediaQuery.of(context).size.width;
 
     return Scaffold(
+      backgroundColor: BRColors.white,
       body: Stack(
         children: [
           RefreshIndicator(
@@ -86,23 +88,27 @@ class MainScreen extends HookConsumerWidget {
                     isCapturing: isCapturingState.value,
                     onCapture: captureFullList,
                   ),
-                  SliverStickyHeader(
-                    header: PlayerTableHeader(
-                      sortColumn: state.sortColumn,
-                      sortAscending: state.sortAscending,
-                      onSort: ref
-                          .read(mainPresenterProvider.notifier)
-                          .sortPlayersOnTable,
-                    ),
-                    sliver: SliverList(
-                      delegate: SliverChildListDelegate([
-                        for (final (index, player) in state.players.indexed)
-                          PlayerTableRow(
-                            player: player,
-                            index: index,
-                            rank: state.ranks[index],
-                          ),
-                      ]),
+                  SliverPadding(
+                    padding: const EdgeInsets.only(bottom: 32),
+                    sliver: SliverStickyHeader(
+                      header: PlayerTableHeader(
+                        sortColumn: state.sortColumn,
+                        sortAscending: state.sortAscending,
+                        onSort: ref
+                            .read(mainPresenterProvider.notifier)
+                            .sortPlayersOnTable,
+                      ),
+                      sliver: SliverList(
+                        delegate: SliverChildListDelegate([
+                          for (final (index, player) in state.players.indexed)
+                            PlayerTableRow(
+                              player: player,
+                              index: index,
+                              rank: state.ranks[index],
+                              sortColumn: state.sortColumn,
+                            ),
+                        ]),
+                      ),
                     ),
                   ),
                 ],
@@ -120,8 +126,8 @@ class MainScreen extends HookConsumerWidget {
               width: screenWidth,
               child: RepaintBoundary(
                 key: captureKey,
-                child: Material(
-                  color: Colors.white,
+                child: Container(
+                  color: BRColors.white,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -135,6 +141,7 @@ class MainScreen extends HookConsumerWidget {
                           player: player,
                           index: index,
                           rank: captureState.value!.ranks[index],
+                          sortColumn: captureState.value!.sortColumn,
                         ),
                     ],
                   ),

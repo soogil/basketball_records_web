@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iggys_point/core/theme/br_color.dart';
 import 'package:iggys_point/core/util/utils.dart';
 import 'package:iggys_point/models/player_model.dart';
 
@@ -26,35 +27,43 @@ class _ProgressBarCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final barColor = player.progressBarColor;
+    // 은색·동색처럼 밝은 색은 흰 배경에서 숫자가 흐려서 조금 진하게 쓴다.
+    final textColor = Color.lerp(barColor, Colors.black, 0.3)!;
+
+    final isNarrow = MediaQuery.sizeOf(context).width < 600;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: EdgeInsets.symmetric(horizontal: isNarrow ? 4 : 16),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '${player.accumulatedScore}',
-                style: TextStyle(
-                  fontSize: 14.0.responsiveFontSize(context, minFontSize: 11),
-                  fontWeight: FontWeight.bold,
-                  color: barColor,
+          // 칸이 좁으면 넘치지 않고 글자를 줄여서 맞춘다.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${player.accumulatedScore}',
+                  style: TextStyle(
+                    fontSize: 14.0.responsiveFontSize(context, minFontSize: 11),
+                    fontWeight: FontWeight.bold,
+                    color: textColor,
+                  ),
                 ),
-              ),
-              Text(
-                ' / ${player.nextMilestone}',
-                style: TextStyle(
-                  fontSize: 11.0.responsiveFontSize(context, minFontSize: 9),
-                  color: Colors.grey.shade600,
+                Text(
+                  ' / ${player.nextMilestone}',
+                  style: TextStyle(
+                    fontSize: 11.0.responsiveFontSize(context, minFontSize: 9),
+                    color: BRColors.inkMuted,
+                  ),
                 ),
-              ),
-              if (player.scoreAchieved && isCurrentSeason) ...[
-                const SizedBox(width: 3),
-                const Icon(Icons.emoji_events, color: Colors.amber, size: 16),
+                if (player.scoreAchieved && isCurrentSeason) ...[
+                  const SizedBox(width: 3),
+                  const Icon(Icons.emoji_events, color: Colors.amber, size: 16),
+                ],
               ],
-            ],
+            ),
           ),
           const SizedBox(height: 4),
           LayoutBuilder(
@@ -62,19 +71,19 @@ class _ProgressBarCell extends StatelessWidget {
               return Stack(
                 children: [
                   Container(
-                    height: 6,
+                    height: 7,
                     width: constraints.maxWidth,
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(3),
+                      color: Colors.black.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                   Container(
-                    height: 6,
+                    height: 7,
                     width: constraints.maxWidth * player.milestoneProgress,
                     decoration: BoxDecoration(
                       color: barColor,
-                      borderRadius: BorderRadius.circular(3),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                 ],
