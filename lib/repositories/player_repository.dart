@@ -24,6 +24,7 @@ abstract class PlayerRepository {
   Future<void> removeRecordFromDate(String date);
   Future<bool> hasAnyRealRecordOnDate(String date);
   Future<Map<String, RecordModel>> getRecordsOnDate(String date);
+  Future<Map<String, List<RecordModel>>> getAllPlayerRecords();
   Future<void> archiveAndResetSeason(String seasonName);
 }
 
@@ -108,6 +109,13 @@ class PlayerRepositoryImpl implements PlayerRepository {
   @override
   Future<bool> hasAnyRealRecordOnDate(String date) =>
       _api.hasAnyRealRecordOnDate(date);
+
+  @override
+  Future<Map<String, List<RecordModel>>> getAllPlayerRecords() async {
+    final raw = await _api.getAllPlayerRecords();
+    return raw.map((playerId, records) =>
+        MapEntry(playerId, records.map(RecordModel.fromJson).toList()));
+  }
 
   @override
   Future<Map<String, RecordModel>> getRecordsOnDate(String date) async {

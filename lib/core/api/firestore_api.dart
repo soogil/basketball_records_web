@@ -336,6 +336,12 @@ class FireStoreApi {
     return isMilestonePassed(accumulatedScore - latestScore, accumulatedScore);
   }
 
+  /// 현재 시즌 전체 선수의 기록 (playerId → 기록 목록). 메인 화면의 연속 출석 계산에 쓴다.
+  Future<Map<String, List<Map<String, dynamic>>>> getAllPlayerRecords() async {
+    final snapshot = await _firestore.collection('playerRecords').get();
+    return {for (final doc in snapshot.docs) doc.id: _recordsFromSnapshot(doc)};
+  }
+
   /// 해당 날짜의 선수별 기록 (playerId → 기록). 기록 수정 화면에서 불러올 때 쓴다.
   Future<Map<String, Map<String, dynamic>>> getRecordsOnDate(
       String date) async {

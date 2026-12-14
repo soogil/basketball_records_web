@@ -1,3 +1,4 @@
+import 'package:iggys_point/models/attendance_summary.dart';
 import 'package:iggys_point/models/player_model.dart';
 
 /// MainScreen이 Presenter에게 요청할 수 있는 메서드 목록
@@ -16,6 +17,7 @@ class MainState {
     required this.sortColumn,
     required this.sortAscending,
     required this.ranks,
+    this.summaries = const {},
   });
 
   final List<PlayerModel> players;
@@ -27,4 +29,7 @@ class MainState {
 
   /// [players]와 같은 순서의 순위. 정렬한 열의 값이 같으면 같은 순위다.
   final List<int> ranks;
+
+  /// 선수별 연속 출석·복귀 요약 (playerId → 요약). 현재 시즌만 채운다.
+  final Map<String, AttendanceSummary> summaries;
 }

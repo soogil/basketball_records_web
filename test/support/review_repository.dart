@@ -42,6 +42,10 @@ class ReviewRepository implements PlayerRepository {
   }
 
   Map<String, RecordModel> recordsOnDate = {};
+  Map<String, List<RecordModel>> allRecords = {};
+  @override
+  Future<Map<String, List<RecordModel>>> getAllPlayerRecords() async =>
+      allRecords;
   @override
   Future<Map<String, RecordModel>> getRecordsOnDate(String date) async =>
       recordsOnDate;

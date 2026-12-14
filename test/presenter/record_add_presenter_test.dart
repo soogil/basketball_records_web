@@ -40,6 +40,8 @@ class FakePlayerRepository implements PlayerRepository {
 
   Map<String, RecordModel> recordsOnDate = {};
   @override
+  Future<Map<String, List<RecordModel>>> getAllPlayerRecords() async => {};
+  @override
   Future<Map<String, RecordModel>> getRecordsOnDate(String date) async =>
       recordsOnDate;
 

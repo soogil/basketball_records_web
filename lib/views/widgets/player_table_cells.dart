@@ -3,7 +3,7 @@ import 'package:iggys_point/core/theme/br_color.dart';
 import 'package:iggys_point/core/util/utils.dart';
 import 'package:iggys_point/models/player_model.dart';
 
-/// 누적 점수와 다음 300점 구간까지의 진행 바
+/// 누적 점수와 다음 300점 선물까지의 도장판
 class PlayerAccumulatedCell extends StatelessWidget {
   const PlayerAccumulatedCell({
     super.key,
@@ -20,7 +20,10 @@ class PlayerAccumulatedCell extends StatelessWidget {
 }
 
 class _ProgressBarCell extends StatelessWidget {
-  const _ProgressBarCell({required this.player, required this.isCurrentSeason});
+  const _ProgressBarCell({
+    required this.player,
+    required this.isCurrentSeason,
+  });
   final PlayerModel player;
   final bool isCurrentSeason;
 
@@ -66,32 +69,43 @@ class _ProgressBarCell extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              return Stack(
-                children: [
-                  Container(
-                    height: 7,
-                    width: constraints.maxWidth,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.06),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  Container(
-                    height: 7,
-                    width: constraints.maxWidth * player.milestoneProgress,
-                    decoration: BoxDecoration(
-                      color: barColor,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                ],
-              );
-            },
+          _StampBoard(
+            filled: (player.milestoneProgress * _stampCount).floor(),
+            color: barColor,
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 300점 = 참석 20번(15점씩)이라 도장 20칸으로 나눈다.
+const int _stampCount = 20;
+
+/// 참석 한 번에 한 칸씩 차는 도장판.
+class _StampBoard extends StatelessWidget {
+  const _StampBoard({required this.filled, required this.color});
+
+  final int filled;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (var i = 0; i < _stampCount; i++)
+          Expanded(
+            child: Container(
+              height: 9,
+              margin: const EdgeInsets.symmetric(horizontal: 0.75),
+              decoration: BoxDecoration(
+                color:
+                    i < filled ? color : Colors.black.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

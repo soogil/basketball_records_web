@@ -1,5 +1,6 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:iggys_point/core/config/season_rules.dart';
+import 'package:iggys_point/models/attendance_summary.dart';
 import 'package:iggys_point/models/player_model.dart';
 import 'package:iggys_point/presenters/contracts/main_contract.dart';
 import 'package:iggys_point/repositories/player_repository.dart';
@@ -16,10 +17,28 @@ class MainPresenter extends _$MainPresenter implements IMainPresenter {
     final selectedSeason = ref.watch(selectedSeasonProvider);
     final seasons = await _getSeasons();
     final players = await _fetchPlayers(selectedSeason);
+    final summaries = selectedSeason == ref.read(currentSeasonProvider)
+        ? await _summaries(players)
+        : const <String, AttendanceSummary>{};
     final column = isAttendanceOnlySeason(selectedSeason)
         ? PlayerColumn.attendanceScore
         : PlayerColumn.totalScore;
-    return _sortedState(seasons, players, column, ascending: false);
+    return _sortedState(seasons, players, summaries, column, ascending: false);
+  }
+
+  /// 선수별 연속 출석·복귀 요약.
+  /// 기록을 못 읽어도 순위표는 보여야 하므로 실패하면 요약 없이 진행한다.
+  Future<Map<String, AttendanceSummary>> _summaries(
+      List<PlayerModel> players) async {
+    try {
+      final records = await _repository.getAllPlayerRecords();
+      return {
+        for (final player in players)
+          player.id: AttendanceSummary.from(records[player.id] ?? const []),
+      };
+    } catch (_) {
+      return const {};
+    }
   }
 
   Future<List<String>> _getSeasons() async {
@@ -70,13 +89,15 @@ class MainPresenter extends _$MainPresenter implements IMainPresenter {
     final ascending = current.sortColumn == column
         ? !current.sortAscending
         : column == PlayerColumn.name;
-    state = AsyncData(_sortedState(current.seasons, current.players, column,
+    state = AsyncData(_sortedState(
+        current.seasons, current.players, current.summaries, column,
         ascending: ascending));
   }
 
   MainState _sortedState(
     List<String> seasons,
     List<PlayerModel> players,
+    Map<String, AttendanceSummary> summaries,
     PlayerColumn column, {
     required bool ascending,
   }) {
@@ -87,6 +108,7 @@ class MainPresenter extends _$MainPresenter implements IMainPresenter {
       sortColumn: column,
       sortAscending: ascending,
       ranks: rankPlayers(sorted, column),
+      summaries: summaries,
     );
   }
 

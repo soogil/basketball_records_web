@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:iggys_point/models/player_model.dart';
+import 'package:iggys_point/models/record_model.dart';
 import 'package:iggys_point/presenters/contracts/main_contract.dart';
 import 'package:iggys_point/presenters/main_presenter.dart';
 import 'package:iggys_point/repositories/player_repository.dart';
@@ -85,5 +86,29 @@ void main() {
     final presenter = await load();
     presenter.sortPlayersOnTable(PlayerColumn.rank);
     expect(state().sortColumn, PlayerColumn.attendanceScore);
+  });
+
+  test('현재 시즌은 선수별 연속 출석 요약을 함께 준다', () async {
+    RecordModel day(String date, int attendance) => RecordModel(
+        date: date,
+        attendanceScore: attendance,
+        totalGames: 0,
+        winningGames: 0,
+        winScore: 0);
+    repo.allRecords = {
+      '가': [day('2026-01-03', 15), day('2026-01-10', 15)],
+      '나': [day('2026-01-03', 15), day('2026-01-10', 0)],
+    };
+    await load();
+    final summaries = state().summaries;
+    expect(summaries['가']!.currentStreak, 2);
+    expect(summaries['나']!.currentStreak, 0);
+    expect(summaries['다']!.currentStreak, 0);
+  });
+
+  test('지난 시즌은 요약을 만들지 않는다', () async {
+    container.read(selectedSeasonProvider.notifier).state = '2025';
+    await load();
+    expect(state().summaries, isEmpty);
   });
 }
