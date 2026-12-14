@@ -64,4 +64,15 @@ void main() {
         ]).returnedAfterWeeks,
         isNull);
   });
+
+  test('모임이 없던 주는 빠진 것으로 세지 않는다', () {
+    // 11월 21일은 모임이 없어서 기록이 없다. 빠진 모임은 2번이라 3주 만.
+    final summary = AttendanceSummary.from([
+      day('2026-11-14', 15),
+      day('2026-11-28', 0),
+      day('2026-12-05', 0),
+      day('2026-12-12', 15),
+    ]);
+    expect(summary.returnedAfterWeeks, 3);
+  });
 }
